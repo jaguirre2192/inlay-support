@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /print/vendor/
+Disallow: /print/assets/flags/LICENSE.txt
+Disallow: /*LICENSE.txt
 
 Sitemap: https://inlayatlas.com/sitemap.xml
