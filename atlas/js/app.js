@@ -58,6 +58,26 @@ function App({ world, initial }) {
 
   const update = useCallback((fn) => setAtlas((a) => { const next = fn(structuredClone(a)); store.save(next); return next; }), []);
 
+  // Optional account: merged atlases from the account replace this one (and are saved), and every
+  // save here is offered to the account.
+  const account = useAccount({
+    getAtlas: () => store.latest() ?? atlas,
+    replace: (next) => { setAtlas(next); store.save(next); },
+    known: (id) => world.rows.has(id) || !!world.regions?.rows?.has(id),
+  });
+  useEffect(() => store.onSave(() => account.changed()), [account.changed]);
+  useEffect(() => {
+    const s = account.summary;
+    if (!s) return;
+    if (s.places || s.trips) {
+      const parts = [];
+      if (s.places) parts.push(t('%lld visited places', s.places));
+      if (s.trips) parts.push(t('%lld trips', s.trips));
+      setBanner({ text: tw('Added to your account: %@').replace('%@', parts.join(' · ')) });
+    }
+    account.dismissSummary();
+  }, [account.summary]);
+
   // The map, once.
   useEffect(() => {
     const m = new AtlasMap(mapHost.current, world, {
@@ -118,8 +138,13 @@ function App({ world, initial }) {
   };
   const chooseRegion = (id) => { setSheet(null); setRegion(id); };
   const regionName = (id) => placeName(world.regions.rows.get(id)?.name ?? id);
-  const showGroup = (g) => { setSelected(null); setRegion(null); setArea({ kind: 'group', id: g }); map.current.frame(world.groups[g]); };
+  const showGroup = (g) => { setGlobe(false); setSelected(null); setRegion(null); setArea({ kind: 'group', id: g }); map.current.frame(world.groups[g]); };
   const showWorld = () => { setSelected(null); setRegion(null); setArea({ kind: 'world' }); map.current.frameWorld(); };
+  const toggleGlobe = () => {
+    if (globe) { setGlobe(false); return; }
+    if (selected || area.kind !== 'world') showWorld();
+    setGlobe(true);
+  };
 
   const mark = (id) => {
     const before = atlas, row = world.regions.rows.get(id), parent = row?.countryID;
@@ -177,31 +202,33 @@ function App({ world, initial }) {
   return html`
     <div class="atlas" data-sheet=${sheet ? 'open' : ''}>
       <div class="map" ref=${mapHost} role="application" aria-label=${t('World')}></div>
-      ${mapReady && area.kind === 'world' && !selected && html`<${GlobeView} world=${world} atlas=${atlas} dark=${dark} view=${() => map.current?.view}
-          insets=${() => map.current?.options.insets()} active=${globe}
+      ${mapReady && html`<${GlobeView} world=${world} atlas=${atlas} dark=${dark} view=${() => map.current?.view}
+          insets=${() => map.current?.options.insets()} active=${globe && area.kind === 'world' && !selected}
           onPick=${(id) => { setGlobe(false); choose(id); }} onFlat=${() => setGlobe(false)} onCurlEnd=${(g) => setGlobe(g)} />`}
       ${mapReady && launching && html`<${GlobeLaunch} world=${world} atlas=${atlas} dark=${dark} view=${() => map.current?.view}
           insets=${() => map.current?.options.insets()} onDone=${() => setLaunching(false)} />`}
       <div class="wash" aria-hidden="true"></div>
       <header class="top" ref=${top}>
+        <h1 class="sr-only">Inlay Travel Atlas</h1>
         <a class="wordmark" href="/" aria-label="Inlay">INLAY</a>
       </header>
       <button class="glass count-card" onClick=${() => setSheet('collection')} aria-label=${t('%lld countries, %lld territories', counts.countries, counts.territories)}>
         <span class="figure"><b>${counts.countries}</b><span class="of"> / ${world.countryCount}</span></span>
         <${Legend}>${t('Countries')}<//>
         <span class="bar"><i style=${{ width: (counts.countries / world.countryCount * 100) + '%' }}></i></span>
+        ${counts.territories > 0 && html`<span class="count-sub">+ ${counts.territories} ${counts.territories === 1 ? t('Territory').toLocaleLowerCase(language()) : t('Territories').toLocaleLowerCase(language())}</span>`}
       </button>
-      <nav class="rail">
+      <nav class="rail" aria-label=${t('Atlas controls')}>
         <button class="glass round" onClick=${() => setSheet('search')} aria-label=${t('Find a place')} title=${t('Find a place')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
         </button>
-        ${area.kind === 'world' && !selected && html`<button class="glass round" onClick=${() => setGlobe(!globe)}
+        <button class="glass round" onClick=${toggleGlobe}
             aria-label=${globe ? t('Show flat map') : t('Show globe')} title=${globe ? t('Show flat map') : t('Show globe')}>
           ${globe ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M3 12h18M12 6v12"/></svg>`
                   : html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>`}
-        </button>`}
+        </button>
         <button class="glass round" onClick=${() => setSheet('settings')} aria-label=${t('Settings')} title=${t('Settings')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
       </nav>
       <${Panel} ref_=${panel} world=${world} atlas=${atlas} area=${area} selected=${selected} name=${name}
@@ -212,7 +239,8 @@ function App({ world, initial }) {
         onMark=${mark} onUnmark=${unmark} onWant=${toggleWant} onDate=${(id) => setSheet({ kind: 'date', id })}
         onInfo=${(id) => setSheet({ kind: 'place', id })}
         milestone=${milestone} onMilestone=${() => { setMilestone(null); setSheet('milestones'); }} onDismissMilestone=${() => setMilestone(null)} />
-      ${sheet === 'search' && html`<${SearchSheet} world=${world} name=${name} visited=${visited} wanted=${wanted} onChoose=${choose} onClose=${() => setSheet(null)} />`}
+      ${sheet === 'search' && html`<${SearchSheet} world=${world} name=${name} regionName=${regionName} visited=${visited} wanted=${wanted}
+          onChoose=${choose} onMark=${mark} onUnmark=${unmark} onClose=${() => setSheet(null)} />`}
       ${sheet === 'collection' && html`<${CollectionSheet} Sheet=${Sheet} world=${world} atlas=${atlas} update=${update} name=${name}
           visited=${visited} wanted=${wanted} onChoose=${choose} onClose=${() => setSheet(null)} onTool=${(tool) => setSheet(tool)} />`}
       ${sheet === 'milestones' && html`<${MilestonesSheet} Sheet=${Sheet} world=${world} atlas=${atlas} name=${name} onChoose=${choose} onClose=${() => setSheet(null)} />`}
@@ -229,10 +257,10 @@ function App({ world, initial }) {
       ${sheet?.kind === 'place' && html`<${PlaceSheet} Sheet=${Sheet} world=${world} atlas=${atlas} id=${sheet.id} name=${name}
           visited=${visited} wanted=${wanted} onMark=${mark} onUnmark=${unmark} onClose=${() => setSheet(null)} />`}
       ${sheet === 'regions' && selected && html`<${RegionSheet} world=${world} country=${selected} name=${name} regionName=${regionName}
-          visited=${visited} wholeCountries=${!!atlas.prefs.wholeCountries} onChoose=${chooseRegion} onClose=${() => setSheet(null)} />`}
+          visited=${visited} wholeCountries=${!!atlas.prefs.wholeCountries} onChoose=${chooseRegion} onMark=${mark} onUnmark=${unmark} onClose=${() => setSheet(null)} />`}
       ${sheet === 'settings' && html`<${SettingsSheet} world=${world} atlas=${atlas} name=${name} update=${update} setAtlas=${setAtlas}
-          onLanguage=${changeLanguage} onClose=${() => setSheet(null)} />`}
-      ${sheet?.kind === 'date' && html`<${DateSheet} id=${sheet.id} name=${name(sheet.id)} value=${atlas.visits[sheet.id]?.date}
+          account=${account} onLanguage=${changeLanguage} onClose=${() => setSheet(null)} />`}
+      ${sheet?.kind === 'date' && html`<${DateSheet} id=${sheet.id} name=${world.regions.rows.has(sheet.id) ? regionName(sheet.id) : name(sheet.id)} value=${atlas.visits[sheet.id]?.date}
           onSave=${(date) => { update((a) => { a.visits[sheet.id] = { ...(a.visits[sheet.id] ?? {}), date: date ?? undefined }; if (!date) delete a.visits[sheet.id].date; return a; }); setSheet(null); }}
           onClose=${() => setSheet(null)} />`}
       ${atlas.memoryOnly && html`<p class="memory-note">${tw('This browser isn’t keeping data, so your atlas lasts until you close the page. Export it to keep it.')}</p>`}
@@ -276,14 +304,15 @@ function Panel({ ref_, world, atlas, area, selected, region, name, regionName, v
   }
   const regionsDone = markable.filter((r) => visited.has(r.id)).length;
   return html`
-    <section class="panel glass" ref=${ref_} aria-live="polite">
+    <div class="dock-stack">
       ${milestone && html`<${MilestoneBanner} milestone=${milestone} onDismiss=${onDismissMilestone} onOpen=${onMilestone} />`}
-      ${banner && html`<div class="banner">
+      ${banner && html`<div class="banner glass" role="status" aria-live="polite">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
         <span>${banner.text}</span>
-        <button class="link" onClick=${() => { banner.undo(); onDismissBanner(); }}>${t('Undo')}</button>
+        ${banner.undo && html`<button class="link" onClick=${() => { banner.undo(); onDismissBanner(); }}>${t('Undo')}</button>`}
         <button class="x" onClick=${onDismissBanner} aria-label=${t('Dismiss visit update')}>×</button>
       </div>`}
+      <section class="panel glass" ref=${ref_} aria-live="polite">
       <div class="title-row">
         <button class="crumb" onClick=${onWorld}><${Legend} color=${area.kind === 'world' && !row ? 'var(--ink)' : 'var(--sage)'}>${t('World')}<//></button>
         <span class="slash" aria-hidden="true">/</span>
@@ -334,24 +363,66 @@ function Panel({ ref_, world, atlas, area, selected, region, name, regionName, v
             </button>`;
           })}
         </div>`}
-    </section>`;
+      </section>
+    </div>`;
 }
 
-function RegionSheet({ world, country, name, regionName, visited, wholeCountries, onChoose, onClose }) {
+function MarkToggle({ checked, label, onToggle }) {
+  return html`<button class=${'mark-btn' + (checked ? ' on' : '')} onClick=${onToggle}
+      aria-pressed=${checked} aria-label=${label} title=${label}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle class="mark-ring" cx="12" cy="12" r="9" />
+      ${checked && html`<path class="mark-check" d="m8 12.3 2.8 2.8L16.2 9.6" />`}
+    </svg>
+  </button>`;
+}
+
+const foldSearch = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+
+const SEARCH_ALIASES = {
+  CZ: 'czech republic', NL: 'holland', IE: 'republic of ireland',
+  GB: 'uk great britain england scotland wales northern ireland',
+  US: 'usa united states of america', BQ: 'bonaire saba sint eustatius statia',
+  BL: 'st barts saint barthelemy', MF: 'saint martin french',
+  SX: 'st maarten saint martin dutch', TR: 'turkey turkiye',
+  VA: 'holy see vatican', XK: 'kosova kosove',
+  SJ: 'svalbard jan mayen spitsbergen', AX: 'aland islands',
+  MK: 'macedonia', MD: 'republic of moldova', AE: 'uae emirates',
+  KR: 'south korea', KP: 'north korea', CI: 'ivory coast', CV: 'cape verde',
+  MM: 'burma', SZ: 'swaziland', MO: 'macau', TW: 'formosa', CD: 'drc congo', CG: 'congo',
+};
+
+function RegionSheet({ world, country, name, regionName, visited, wholeCountries, onChoose, onMark, onUnmark, onClose }) {
+  const [q, setQ] = useState('');
   const kind = world.regions.kinds[country];
-  const rows = (world.regions.byCountry.get(country) ?? []).filter((r) => r.markable !== false)
-    .sort((a, b) => regionName(a.id).localeCompare(regionName(b.id), language()));
-  const done = rows.filter((r) => visited.has(r.id)).length;
+  const allRows = useMemo(() => (world.regions.byCountry.get(country) ?? []).filter((r) => r.markable !== false)
+    .sort((a, b) => regionName(a.id).localeCompare(regionName(b.id), language())), [world, country, language()]);
+  const needle = foldSearch(q.trim());
+  const rows = useMemo(() => !needle ? allRows
+    : allRows.filter((r) => foldSearch(regionName(r.id)).includes(needle) || foldSearch(r.name).includes(needle)), [allRows, needle]);
+  const done = allRows.filter((r) => visited.has(r.id)).length;
   return html`<${Sheet} title=${name(country)} onClose=${onClose} class="search">
-    <p class="sheet-line">${t('%lld of %lld %@ visited', done, rows.length, kindWord(kind))}</p>
+    <p class="sheet-line">${t('%lld of %lld %@ visited', done, allRows.length, kindWord(kind))}</p>
     <p class="sheet-line small">${wholeCountries
       ? t('Marking one also marks %@. Your map shows all of %@ (Light up whole countries, in Settings); the %@ you mark are kept here.', name(country), name(country), kindWord(kind))
       : t('Marking one also marks %@. Unvisited %@ fade on the map once you’ve marked any.', name(country), kindWord(kind))}</p>
+    ${allRows.length >= 12 && html`<input class="search-field" type="search" placeholder=${t('Find a place')} value=${q}
+      onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && rows[0]) onChoose(rows[0].id); }}
+      aria-label=${t('Find a place')} />`}
     <div class="list">
-      ${rows.map((r) => html`<button class="row" onClick=${() => onChoose(r.id)}>
-        <span class="row-name">${regionName(r.id)}</span>
-        ${visited.has(r.id) && html`<svg class="tick" viewBox="0 0 24 24" aria-label=${t('Visited')}><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`}
-      </button>`)}
+      ${rows.map((r) => {
+        const isVisited = visited.has(r.id);
+        const label = regionName(r.id);
+        return html`<div class="row-wrap">
+          <${MarkToggle} checked=${isVisited} label=${isVisited ? `${t('Unmark')} ${label}` : `${t('Mark as visited')}: ${label}`}
+            onToggle=${() => (isVisited ? onUnmark(r.id) : onMark(r.id))} />
+          <button class="row-main" onClick=${() => onChoose(r.id)}>
+            <span class="row-name">${label}</span>
+            <svg class="row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>
+          </button>
+        </div>`;
+      })}
+      ${rows.length === 0 && html`<p class="empty">${t('No places found')}</p>`}
     </div>
   <//>`;
 }
@@ -378,28 +449,61 @@ function Sheet({ title, onClose, children, class: cls = '' }) {
     </div></div>`;
 }
 
-function SearchSheet({ world, name, visited, wanted, onChoose, onClose }) {
+function SearchSheet({ world, name, regionName, visited, wanted, onChoose, onMark, onUnmark, onClose }) {
   const [q, setQ] = useState('');
-  const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const needle = foldSearch(q.trim());
   const rows = useMemo(() => {
-    const needle = fold(q.trim());
-    return [...world.rows.values()].filter((r) => !needle || fold(name(r.id)).includes(needle) || fold(r.name).includes(needle))
+    return [...world.rows.values()].filter((r) => !needle
+      || foldSearch(name(r.id)).includes(needle)
+      || foldSearch(r.name).includes(needle)
+      || foldSearch(r.short).includes(needle)
+      || r.id.toLowerCase() === needle
+      || (SEARCH_ALIASES[r.id]?.includes(needle) ?? false))
       .sort((a, b) => name(a.id).localeCompare(name(b.id), language()));
-  }, [q]);
+  }, [needle, language()]);
+  const regionMatches = useMemo(() => {
+    if (needle.length < 2) return [];
+    return [...(world.regions?.rows?.values() ?? [])]
+      .filter((r) => r.markable !== false && (foldSearch(regionName(r.id)).includes(needle) || foldSearch(r.name).includes(needle)))
+      .sort((a, b) => regionName(a.id).localeCompare(regionName(b.id), language()))
+      .slice(0, 30);
+  }, [needle, language()]);
   const grouped = GROUPS.map((g) => [g, rows.filter((r) => r.group === g)]).filter(([, list]) => list.length);
+  const firstHit = rows[0]?.id ?? regionMatches[0]?.id;
   return html`<${Sheet} title=${t('Places')} onClose=${onClose} class="search">
     <input class="search-field" type="search" placeholder=${t('Find a place')} value=${q} onInput=${(e) => setQ(e.target.value)}
-      onKeyDown=${(e) => { if (e.key === 'Enter' && rows[0]) onChoose(rows[0].id); }} aria-label=${t('Find a place')} />
+      onKeyDown=${(e) => { if (e.key === 'Enter' && firstHit) onChoose(firstHit); }} aria-label=${t('Find a place')} />
     <div class="list">
       ${grouped.map(([g, list]) => html`<section>
         <${Legend} class="section-title">${groupTitle(g)}<//>
-        ${list.map((r) => html`<button class="row" onClick=${() => onChoose(r.id)}>
-          <img class="flag" src=${`/print/assets/flags/${r.id.toLowerCase()}.svg`} alt="" loading="lazy" />
-          <span class="row-name">${name(r.id)}${r.kind === 'territory' && html`<small>${t('Territory')}</small>`}</span>
-          ${visited.has(r.id) ? html`<svg class="tick" viewBox="0 0 24 24" aria-label=${t('Visited')}><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`
-            : wanted.has(r.id) ? html`<svg class="tick want" viewBox="0 0 24 24" aria-label=${t('Want to go')}><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>` : null}
-        </button>`)}
+        ${list.map((r) => {
+          const isVisited = visited.has(r.id), label = name(r.id);
+          return html`<div class="row-wrap">
+            <button class="row-main" onClick=${() => onChoose(r.id)}>
+              <img class="flag" src=${`/print/assets/flags/${r.id.toLowerCase()}.svg`} alt="" loading="lazy" />
+              <span class="row-name">${label}${r.kind === 'territory' && html`<small>${t('Territory')}</small>`}</span>
+              ${!isVisited && wanted.has(r.id) && html`<svg class="tick want" viewBox="0 0 24 24" aria-label=${t('Want to go')}><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>`}
+            </button>
+            <${MarkToggle} checked=${isVisited} label=${isVisited ? `${t('Unmark')} ${label}` : `${t('Mark as visited')}: ${label}`}
+              onToggle=${() => (isVisited ? onUnmark(r.id) : onMark(r.id))} />
+          </div>`;
+        })}
       </section>`)}
+      ${regionMatches.length > 0 && html`<section>
+        <${Legend} class="section-title">${t('Regions')}<//>
+        ${regionMatches.map((r) => {
+          const isVisited = visited.has(r.id), label = regionName(r.id);
+          return html`<div class="row-wrap">
+            <button class="row-main" onClick=${() => onChoose(r.id)}>
+              <img class="flag" src=${`/print/assets/flags/${r.countryID.toLowerCase()}.svg`} alt="" loading="lazy" />
+              <span class="row-name">${label}<small>${name(r.countryID)}</small></span>
+            </button>
+            <${MarkToggle} checked=${isVisited} label=${isVisited ? `${t('Unmark')} ${label}` : `${t('Mark as visited')}: ${label}`}
+              onToggle=${() => (isVisited ? onUnmark(r.id) : onMark(r.id))} />
+          </div>`;
+        })}
+      </section>`}
+      ${grouped.length === 0 && regionMatches.length === 0 && html`<p class="empty">${t('No places found')}</p>`}
     </div>
   <//>`;
 }
@@ -411,31 +515,38 @@ function DateSheet({ name, value, onSave, onClose }) {
   const months = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(language(), { month: 'short' }).format(new Date(2026, i, 1)));
   const future = (m) => year === now.getFullYear() && m > now.getMonth() + 1;
   return html`<${Sheet} title=${t('Date of first visit')} onClose=${onClose} class="date">
-    <p class="sheet-line">${name}</p>
-    <div class="stepper">
-      <button class="outline round" onClick=${() => setYear(year - 1)} aria-label="−">−</button>
-      <b class="year">${year}</b>
-      <button class="outline round" disabled=${year >= now.getFullYear()} onClick=${() => setYear(year + 1)} aria-label="+">+</button>
-    </div>
-    <div class="months">${months.map((m, i) => html`<button class=${'month' + (month === i + 1 ? ' on' : '')} disabled=${future(i + 1)}
-      onClick=${() => setMonth(month === i + 1 ? null : i + 1)}>${m}</button>`)}</div>
-    <div class="actions">
-      <button class="ink" onClick=${() => onSave(month ? `${year}-${String(month).padStart(2, '0')}` : String(year))}>${t('Save')}</button>
-      ${value && html`<button class="quiet" onClick=${() => onSave(null)}>${t('Remove date')}</button>`}
+    <div class="sheet-body">
+      <p class="sheet-line">${name}</p>
+      <div class="stepper">
+        <button class="outline round" onClick=${() => setYear(year - 1)} aria-label="−">−</button>
+        <b class="year">${year}</b>
+        <button class="outline round" disabled=${year >= now.getFullYear()} onClick=${() => setYear(year + 1)} aria-label="+">+</button>
+      </div>
+      <div class="months">${months.map((m, i) => html`<button class=${'month' + (month === i + 1 ? ' on' : '')} disabled=${future(i + 1)}
+        onClick=${() => setMonth(month === i + 1 ? null : i + 1)}>${m}</button>`)}</div>
+      <div class="actions">
+        <button class="ink" onClick=${() => onSave(month ? `${year}-${String(month).padStart(2, '0')}` : String(year))}>${t('Save')}</button>
+        ${value && html`<button class="quiet" onClick=${() => onSave(null)}>${t('Remove date')}</button>`}
+      </div>
     </div>
   <//>`;
 }
 
-function SettingsSheet({ world, atlas, name, update, setAtlas, onLanguage, onClose }) {
+function SettingsSheet({ world, atlas, name, update, setAtlas, account, onLanguage, onClose }) {
   const [note, setNote] = useState(null);
   const file = useRef(null);
-  const describe = (id) => { const r = world.rows.get(id); return r && { kind: r.kind, name: r.name }; };
+  const describe = (id) => {
+    const r = world.rows.get(id);
+    if (r) return { kind: r.kind, name: r.name };
+    const reg = world.regions?.rows?.get(id);
+    return reg ? { kind: 'region', name: reg.name } : null;
+  };
   const doImport = async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
     try {
       const data = store.readExport(await f.text());
-      const { atlas: next, summary } = store.addExport(atlas, data, (id) => world.rows.has(id));
+      const { atlas: next, summary } = store.addExport(atlas, data, (id) => world.rows.has(id) || !!world.regions?.rows?.has(id));
       setAtlas(next); store.save(next);
       const parts = [];
       if (summary.visited) parts.push(t('%lld visited places', summary.visited));
@@ -451,40 +562,100 @@ function SettingsSheet({ world, atlas, name, update, setAtlas, onLanguage, onClo
     }
   };
   return html`<${Sheet} title=${t('Settings')} onClose=${onClose} class="settings">
-    <section class="group">
-      <label class="field"><${Legend}>${tw('Language')}<//>
-        <select value=${language()} onChange=${(e) => onLanguage(e.target.value)}>
-          ${LANGUAGES.map(([code, label]) => html`<option value=${code}>${label}</option>`)}
-        </select></label>
-      <label class="field"><${Legend}>${t('Home country')}<//>
-        <select value=${atlas.home ?? ''} onChange=${(e) => update((a) => { a.home = e.target.value || null; return a; })}>
-          <option value="">—</option>
-          ${[...world.rows.values()].filter((r) => r.kind === 'country').sort((a, b) => name(a.id).localeCompare(name(b.id), language()))
-            .map((r) => html`<option value=${r.id}>${name(r.id)}</option>`)}
-        </select></label>
-      <label class="toggle"><input type="checkbox" checked=${!!atlas.prefs.wholeCountries}
-          onChange=${(e) => update((a) => { a.prefs.wholeCountries = e.target.checked; return a; })} />
-        <span>${t('Light up whole countries')}</span></label>
-      <label class="field"><${Legend}>${tw('Appearance')}<//>
-        <select value=${atlas.prefs.appearance ?? 'system'} onChange=${(e) => update((a) => { a.prefs.appearance = e.target.value; return a; })}>
-          <option value="system">${tw('Automatic')}</option><option value="light">${tw('Light')}</option><option value="dark">${tw('Dark')}</option>
-        </select></label>
-    </section>
-    <section class="group">
-      <${Legend} class="section-title">${tw('Your atlas and the app')}<//>
-      <p class="sheet-line">${tw('Your atlas is kept in this browser. To move it between the Inlay app and the web, export it on one and import it on the other: places, dates, Want to go plans and trips come along.')}</p>
-      <div class="actions">
-        <button class="outline" onClick=${() => download('Inlay atlas.json', store.writeExport(atlas, describe))}>${t('Export your atlas')}</button>
-        <button class="outline" onClick=${() => file.current.click()}>${t('Import an atlas file')}</button>
-        <input ref=${file} type="file" accept="application/json,.json" hidden onChange=${doImport} />
-      </div>
-      ${note && html`<p class="note" role="status">${note}</p>`}
-    </section>
-    <section class="group links">
-      <a href="/">${tw('Inlay gallery')}</a> · <a href="/print/">${tw('Print your atlas')}</a> · <a href="/print/credits.html">${t('Map credits')}</a> · <a href="/privacy/">${tw('Privacy')}</a>
-    </section>
+    <div class="sheet-body">
+      <section class="group">
+        <label class="field"><${Legend}>${tw('Language')}<//>
+          <select value=${language()} onChange=${(e) => onLanguage(e.target.value)}>
+            ${LANGUAGES.map(([code, label]) => html`<option value=${code}>${label}</option>`)}
+          </select></label>
+        <label class="field"><${Legend}>${t('Home country')}<//>
+          <select value=${atlas.home ?? ''} onChange=${(e) => update((a) => { a.home = e.target.value || null; return a; })}>
+            <option value="">—</option>
+            ${[...world.rows.values()].filter((r) => r.kind === 'country').sort((a, b) => name(a.id).localeCompare(name(b.id), language()))
+              .map((r) => html`<option value=${r.id}>${name(r.id)}</option>`)}
+          </select></label>
+        <label class="toggle"><input type="checkbox" checked=${!!atlas.prefs.wholeCountries}
+            onChange=${(e) => update((a) => { a.prefs.wholeCountries = e.target.checked; return a; })} />
+          <span>${t('Light up whole countries')}</span></label>
+        <label class="field"><${Legend}>${tw('Appearance')}<//>
+          <select value=${atlas.prefs.appearance ?? 'system'} onChange=${(e) => update((a) => { a.prefs.appearance = e.target.value; return a; })}>
+            <option value="system">${tw('Automatic')}</option><option value="light">${tw('Light')}</option><option value="dark">${tw('Dark')}</option>
+          </select></label>
+      </section>
+      ${accountsEnabled() && html`<${AccountSection} account=${account} />`}
+      <section class="group">
+        <${Legend} class="section-title">${tw('Your atlas and the app')}<//>
+        <p class="sheet-line">${account.user ? tw('Your account keeps this atlas in step with the Inlay app. You can still export a copy of it at any time.')
+          : tw('Your atlas is kept in this browser. To move it between the Inlay app and the web, export it on one and import it on the other: places, dates, Want to go plans and trips come along.')}</p>
+        <div class="actions">
+          <button class="outline" onClick=${() => download('Inlay atlas.json', store.writeExport(atlas, describe))}>${t('Export your atlas')}</button>
+          <button class="outline" onClick=${() => file.current.click()}>${t('Import an atlas file')}</button>
+          <input ref=${file} type="file" accept="application/json,.json" hidden onChange=${doImport} />
+        </div>
+        ${note && html`<p class="note" role="status">${note}</p>`}
+      </section>
+      <section class="group links">
+        <a href="/">${tw('Inlay gallery')}</a> · <a href="/print/">${tw('Print your atlas')}</a> · <a href="/print/credits.html">${t('Map credits')}</a> · <a href="/privacy/">${tw('Privacy')}</a>
+      </section>
+    </div>
   <//>`;
 }
+
+/** Sync across devices: sign in, who's signed in, sign out, delete the account. */
+function AccountSection({ account }) {
+  const [step, setStep] = useState(null);  // null, 'signOut' or 'delete'
+  const errors = {
+    popupBlocked: tw('Your browser blocked the sign-in window. Allow pop-ups for inlayatlas.com, then try again.'),
+    otherProvider: tw('This email already has an Inlay account with another sign-in. Use that one.'),
+    signInFailed: tw('Signing in didn’t work. Check your connection and try again.'),
+    unavailable: tw('Your account can’t be reached right now. Your atlas is kept here and syncs when it can.'),
+    deleteFailed: tw('The account wasn’t deleted. Check your connection and try again.'),
+  };
+  const signedOut = account.status === 'signedOut' || account.status === 'deleted';
+  const busy = account.status === 'loading' || account.status === 'syncing' || account.status === 'deleting';
+  const who = account.user && (account.user.email ?? tw('Email hidden by Apple'));
+  const via = account.user && (account.user.provider === 'apple' ? tw('Signed in with Apple') : tw('Signed in with Google'));
+  const status = account.status === 'deleting' ? tw('Deleting your account…')
+    : busy ? tw('Syncing…')
+    : account.pending ? (account.online ? tw('Syncing changes…') : tw('Offline. Your changes sync when you’re back online.'))
+    : tw('Up to date');
+  return html`<section class="group account">
+    <${Legend} class="section-title">${tw('Sync across devices')}<//>
+    ${signedOut ? html`
+      ${account.status === 'deleted' && html`<p class="note" role="status">${tw('Your account and everything in it were deleted. This browser keeps its copy of your atlas.')}</p>`}
+      <p class="sheet-line">${tw('Sign in to keep this atlas in step with the Inlay app on your iPhone and other devices. Without an account, it stays in this browser.')}</p>
+      <div class="actions sign-in">
+        <button class="ink provider" onClick=${() => account.signIn('apple')}>${APPLE_MARK}${tw('Sign in with Apple')}</button>
+        <button class="outline provider" onClick=${() => account.signIn('google')}>${GOOGLE_MARK}${tw('Sign in with Google')}</button>
+      </div>
+      <p class="sheet-line small">${tw('Optional. Only your atlas and your sign-in are kept with the account.')} <a href="/privacy/#account">${tw('Privacy')}</a></p>` : html`
+      <div class="account-who">
+        <span class="account-mark" aria-hidden="true">${account.user?.provider === 'apple' ? APPLE_MARK : GOOGLE_MARK}</span>
+        <span><strong>${who ?? ''}</strong><small>${via}</small></span>
+      </div>
+      <p class="sheet-line account-status" role="status"><span class=${'dot' + (account.pending || busy ? ' moving' : '') + (account.pending && !account.online ? ' away' : '')}></span>${status}</p>
+      ${step === null && !busy && html`<div class="actions">
+        <button class="outline" onClick=${() => setStep('signOut')}>${tw('Sign out')}</button>
+        <button class="quiet" onClick=${() => setStep('delete')}>${tw('Delete account')}</button>
+      </div>`}
+      ${step === 'signOut' && html`<p class="sheet-line">${tw('Keep a copy of your atlas in this browser after signing out?')}</p>
+        <div class="actions">
+          <button class="ink" onClick=${() => { setStep(null); account.signOut(true); }}>${tw('Keep it here')}</button>
+          <button class="outline" onClick=${() => { setStep(null); account.signOut(false); }}>${tw('Remove from this browser')}</button>
+          <button class="quiet" onClick=${() => setStep(null)}>${t('Cancel')}</button>
+        </div>`}
+      ${step === 'delete' && html`<p class="sheet-line">${tw('Deleting your account removes your synced atlas, plans, trips and friends list from Inlay’s servers, and stops live sharing. This browser keeps its copy. Copies friends already have stay with them. This can’t be undone.')}</p>
+        <div class="actions">
+          <button class="outline danger" onClick=${() => { setStep(null); account.deleteAccount(); }}>${tw('Delete account')}</button>
+          <button class="quiet" onClick=${() => setStep(null)}>${t('Cancel')}</button>
+        </div>`}`}
+    ${account.error && html`<p class="note" role="status">${errors[account.error]}</p>`}
+  </section>`;
+}
+
+// Apple's and Google's own marks, as their sign-in guidelines ask for.
+const APPLE_MARK = html`<svg class="mark" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-2.7-4.3ZM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5Z"/></svg>`;
+const GOOGLE_MARK = html`<svg class="mark" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.97 10.72A5.4 5.4 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.05l3.01-2.33Z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58Z"/></svg>`;
 
 // Strings the app doesn't have; translated here (WEB_STRINGS) and looked up by key.
 import { WEB_STRINGS } from './web-strings.js';
@@ -497,6 +668,7 @@ import { PhotosSheet } from './photos.js';
 import { ShareSheet } from './share.js';
 import { YearInReviewSheet } from './yearinreview.js';
 import { GlobeLaunch, GlobeView, curlToGlobe, curlProgress } from './globe.js';
+import { useAccount, accountsEnabled } from './account.js';
 function tw(key) { return WEB_STRINGS[language()]?.[key] ?? key; }
 
 // ---- start -----------------------------------------------------------------------------------

@@ -12,7 +12,7 @@
 // Coordinates are the atlas's map units (world.frame). Rings are Float32Array [x0,y0,x1,y1,...].
 
 const COLOURS = {
-  light: { sea: '#D8E3E3', land: '#FCFCF9', edge: '#B4C4C4', visitedPaper: '#EEE3C9', ink: 'rgba(37,59,57,0.55)', want: '#335C4A', wantFill: '#E1EDE4' },
+  light: { sea: '#D8E3E3', land: '#FCFCF9', edge: '#A0B3B3', visitedPaper: '#EEE3C9', ink: 'rgba(37,59,57,0.58)', want: '#335C4A', wantFill: '#E1EDE4' },
   dark: { sea: '#1D2C31', land: '#34494C', edge: '#607D81', visitedPaper: '#EEE3C9', ink: 'rgba(244,235,214,0.55)', want: '#A3D1B3', wantFill: '#426457' },
 };
 

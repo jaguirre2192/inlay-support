@@ -7,7 +7,8 @@ import htm from 'htm';
 import { t, language, upper, tracking } from './i18n.js';
 import { isoSeconds } from './store.js';
 import { paintPlaces, frameOf } from './placeart.js';
-import { milestones } from './milestones.js';
+import { milestones, SealSymbol } from './milestones.js';
+import { useDark } from './passport.js';
 
 const html = htm.bind(h);
 const GROUPS = ['europe', 'asia', 'africa', 'north-america', 'south-america', 'oceania'];
@@ -149,15 +150,17 @@ function PlanEditor({ Sheet, atlas, update, id, name, onClose }) {
     onClose();
   };
   return html`<${Sheet} title=${name} onClose=${onClose} class="plan">
-    <label class="field"><${Legend}>${t('Notes')}<//><textarea rows="3" value=${note} onInput=${(e) => setNote(e.target.value)}></textarea></label>
-    <label class="field"><${Legend}>${t('Season')}<//>
-      <select value=${season} onChange=${(e) => setSeason(e.target.value)}>
-        <option value="">${t('Any time')}</option>${SEASONS.map((s) => html`<option value=${s}>${t(SEASON_TITLE[s])}</option>`)}</select></label>
-    <label class="field"><${Legend}>${t('Year')}<//>
-      <select value=${year} onChange=${(e) => setYear(e.target.value)}>
-        <option value="">${t('Some day')}</option>${Array.from({ length: 10 }, (_, i) => now + i).map((y) => html`<option value=${y}>${y}</option>`)}</select></label>
-    <label class="toggle"><input type="checkbox" checked=${nextUp} onChange=${(e) => setNextUp(e.target.checked)} /><span>${t('Next up')}</span></label>
-    <div class="actions"><button class="ink" onClick=${save}>${t('Save')}</button><button class="quiet" onClick=${onClose}>${t('Cancel')}</button></div>
+    <div class="sheet-body">
+      <label class="field"><${Legend}>${t('Notes')}<//><textarea rows="3" value=${note} onInput=${(e) => setNote(e.target.value)}></textarea></label>
+      <label class="field"><${Legend}>${t('Season')}<//>
+        <select value=${season} onChange=${(e) => setSeason(e.target.value)}>
+          <option value="">${t('Any time')}</option>${SEASONS.map((s) => html`<option value=${s}>${t(SEASON_TITLE[s])}</option>`)}</select></label>
+      <label class="field"><${Legend}>${t('Year')}<//>
+        <select value=${year} onChange=${(e) => setYear(e.target.value)}>
+          <option value="">${t('Some day')}</option>${Array.from({ length: 10 }, (_, i) => now + i).map((y) => html`<option value=${y}>${y}</option>`)}</select></label>
+      <label class="toggle"><input type="checkbox" checked=${nextUp} onChange=${(e) => setNextUp(e.target.checked)} /><span>${t('Next up')}</span></label>
+      <div class="actions"><button class="ink" onClick=${save}>${t('Save')}</button><button class="quiet" onClick=${onClose}>${t('Cancel')}</button></div>
+    </div>
   <//>`;
 }
 
@@ -191,39 +194,44 @@ function TripEditor({ Sheet, world, atlas, update, name, trip, onClose }) {
     onClose();
   };
   return html`<${Sheet} title=${isNew ? t('New trip') : t('Edit trip')} onClose=${onClose} class="trip">
-    <label class="field"><${Legend}>${t('Trip name')}<//><input value=${draft.name} onInput=${set('name')} /></label>
-    <div class="pair">
-      <label class="field"><${Legend}>${upcoming ? t('Starts') : t('Started')}<//><input type="date" value=${draft.start} onInput=${set('start')} /></label>
-      <label class="field"><${Legend}>${upcoming ? t('Ends') : t('Ended')}<//><input type="date" min=${draft.start} value=${draft.end} onInput=${set('end')} /></label>
+    <div class="sheet-body">
+      <label class="field"><${Legend}>${t('Trip name')}<//><input value=${draft.name} onInput=${set('name')} /></label>
+      <div class="pair">
+        <label class="field"><${Legend}>${upcoming ? t('Starts') : t('Started')}<//><input type="date" value=${draft.start} onInput=${set('start')} /></label>
+        <label class="field"><${Legend}>${upcoming ? t('Ends') : t('Ended')}<//><input type="date" min=${draft.start} value=${draft.end} onInput=${set('end')} /></label>
+      </div>
+      <div class="field"><${Legend}>${t('Route')}<//>
+        ${draft.places.map((id, i) => html`<div class="row stop"><b class="rank">${i + 1}</b><span class="row-name">${name(id)}</span>
+          <button class="quiet" onClick=${() => setDraft({ ...draft, places: draft.places.filter((_, k) => k !== i) })} aria-label=${t('Remove')}>×</button></div>`)}
+        <select value=${adding} onChange=${(e) => { if (e.target.value) setDraft({ ...draft, places: [...draft.places, e.target.value] }); setAdding(''); }}>
+          <option value="">${t('Add a place')}</option>${options.map((r) => html`<option value=${r.id}>${name(r.id)}</option>`)}</select>
+        <p class="sheet-line small">${upcoming ? t('In the order you plan to travel. Saving a future trip keeps your visited places and Want to go unchanged.')
+          : record ? t('Saving records these places as visited. Existing first-visit dates are kept.') : t('Saving keeps your route, notes and photos. Your visited places stay unchanged.')}</p>
+        ${!upcoming && html`<label class="toggle"><input type="checkbox" checked=${record} onChange=${(e) => setRecord(e.target.checked)} /><span>${t('Record places as visited')}</span></label>`}
+      </div>
+      <label class="field"><${Legend}>${t('Notes')}<//><textarea rows="3" value=${draft.note} onInput=${set('note')}></textarea></label>
+      <div class="actions"><button class="ink" onClick=${save}>${t('Save')}</button><button class="quiet" onClick=${onClose}>${t('Cancel')}</button>
+        ${!isNew && html`<span class="spacer"></span><button class="quiet danger" onClick=${remove}>${t('Delete trip')}</button>`}</div>
     </div>
-    <div class="field"><${Legend}>${t('Route')}<//>
-      ${draft.places.map((id, i) => html`<div class="row stop"><b class="rank">${i + 1}</b><span class="row-name">${name(id)}</span>
-        <button class="quiet" onClick=${() => setDraft({ ...draft, places: draft.places.filter((_, k) => k !== i) })} aria-label=${t('Remove')}>×</button></div>`)}
-      <select value=${adding} onChange=${(e) => { if (e.target.value) setDraft({ ...draft, places: [...draft.places, e.target.value] }); setAdding(''); }}>
-        <option value="">${t('Add a place')}</option>${options.map((r) => html`<option value=${r.id}>${name(r.id)}</option>`)}</select>
-      <p class="sheet-line small">${upcoming ? t('In the order you plan to travel. Saving a future trip keeps your visited places and Want to go unchanged.')
-        : record ? t('Saving records these places as visited. Existing first-visit dates are kept.') : t('Saving keeps your route, notes and photos. Your visited places stay unchanged.')}</p>
-      ${!upcoming && html`<label class="toggle"><input type="checkbox" checked=${record} onChange=${(e) => setRecord(e.target.checked)} /><span>${t('Record places as visited')}</span></label>`}
-    </div>
-    <label class="field"><${Legend}>${t('Notes')}<//><textarea rows="3" value=${draft.note} onInput=${set('note')}></textarea></label>
-    <div class="actions"><button class="ink" onClick=${save}>${t('Save')}</button><button class="quiet" onClick=${onClose}>${t('Cancel')}</button>
-      ${!isNew && html`<span class="spacer"></span><button class="quiet danger" onClick=${remove}>${t('Delete trip')}</button>`}</div>
   <//>`;
 }
 
 // ---- the tools: small prints of the atlas, each its own slice of art (DESIGN.md, motion pass) --
-function ToolPrint({ world, ids, slice, inked, onClick, title, line }) {
+function ToolPrint({ world, ids, slice, inked, onClick, title, line, badge }) {
   const canvas = useRef(null);
+  const dark = useDark();
   useEffect(() => {
     const c = canvas.current; if (!c) return;
     const dpr = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth || 160, h = c.clientHeight || 96;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-    const dark = document.documentElement.dataset.theme === 'dark';
     paintPlaces(ctx, world, { rect: slice ?? frameOf(world, ids, 0.18), width: w, height: h, inked, dark });
-  }, [ids.join(), inked.size]);
+  }, [ids.join(), inked.size, dark]);
   return html`<button class="tool-print" onClick=${onClick}>
-    <canvas ref=${canvas} aria-hidden="true"></canvas>
+    <span class="tool-media">
+      <canvas ref=${canvas} aria-hidden="true"></canvas>
+      ${badge && html`<span class="tool-seal" aria-hidden="true"><span class="tool-seal-badge"><${SealSymbol} name=${badge} size=${20} /></span></span>`}
+    </span>
     <span class="tool-words"><b>${title}</b><small>${line}</small></span>
   </button>`;
 }
@@ -242,7 +250,7 @@ function Tools({ world, atlas, visited, onTool }) {
   return html`<div class="tools" role="list">
     <${ToolPrint} world=${world} ids=${ids.length ? sample(ids, 6) : ['GR']} inked=${visited} onClick=${() => onTool('passport')}
       title=${t('Passport')} line=${t('%lld pages', ids.length)} />
-    <${ToolPrint} world=${world} ids=${['IT', 'FR', 'ES', 'PT']} inked=${visited} onClick=${() => onTool('milestones')}
+    <${ToolPrint} world=${world} ids=${['FR', 'ES', 'PT', 'CH']} inked=${visited} badge="seal" onClick=${() => onTool('milestones')}
       title=${t('Milestones')} line=${t('%lld of %lld', collected, seals.length)} />
     <${ToolPrint} world=${world} ids=${['JP']} inked=${visited} onClick=${() => onTool('photos')}
       title=${t('Photos')} line=${t('Find places')} />

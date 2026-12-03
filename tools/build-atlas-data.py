@@ -160,21 +160,28 @@ for images in regional["art"].values():
             shutil.copyfile(src, ART / image)
             copied += 1
 
-# Italy: twenty regions, each with its own plate, written in the same format.
+# Italy: twenty regions, each with its own plate, written with ISO 3166-2:IT IDs to match iOS 1.3+.
+ITALY_REGION_ISO = {
+    "piedmont": "IT-21", "aosta-valley": "IT-23", "lombardy": "IT-25",
+    "trentino-south-tyrol": "IT-32", "veneto": "IT-34", "friuli-venezia-giulia": "IT-36",
+    "liguria": "IT-42", "emilia-romagna": "IT-45", "tuscany": "IT-52", "umbria": "IT-55",
+    "marche": "IT-57", "lazio": "IT-62", "abruzzo": "IT-65", "molise": "IT-67",
+    "campania": "IT-72", "apulia": "IT-75", "basilicata": "IT-77", "calabria": "IT-78",
+    "sicily": "IT-82", "sardinia": "IT-88",
+}
 it = j(RES / "italy-regions.json")
 w = Writer()
 w.layers([])  # no foundation: the country's own pieces stay underneath
 w.u32(len(it["regions"]))
 for r in it["regions"]:
-    rid = "IT-" + r["id"]
+    rid = ITALY_REGION_ISO[r["id"]]
     w.string(rid)
     w.u32(w.ringset(r["rings"]))
     w.layers([{"image": r["image"], "frame": r["artFrame"], "crop": [0, 0, 1, 1], "rings": r["rings"]}])
     w.layers([])
     shutil.copyfile(RES / "Regions" / r["image"], ART / r["image"])
     copied += 1
-    # In the app Italy's regions are views of the art, not places to mark: marking records IT.
-    region_rows.append({"id": rid, "countryID": "IT", "name": r["name"], "markable": False, "bounds": r["bounds"],
+    region_rows.append({"id": rid, "countryID": "IT", "name": r["name"], "bounds": r["bounds"],
                         "focusFrame": r.get("focusFrame", r["bounds"]),
                         "labels": [[l["name"], *l["point"]] for l in r.get("labels", [])]})
 w.write(OUT / "regions" / "regions-it.inlr")
@@ -232,7 +239,12 @@ for lang in LANGS:
         {"ui": ui[lang], "places": places[lang] if lang != "en" else {}},
         ensure_ascii=False, separators=(",", ":")))
 
-shutil.copyfile(RES / "place-summaries.json", OUT / "summaries.json")
+summaries = j(RES / "place-summaries.json")
+summary_places = summaries.get("places", {})
+for slug, iso in ITALY_REGION_ISO.items():
+    if iso not in summary_places and slug in summary_places:
+        summary_places[iso] = summary_places[slug]
+(OUT / "summaries.json").write_text(json.dumps(summaries, ensure_ascii=False, separators=(",", ":")))
 
 source = subprocess.check_output(["git", "-C", str(args.native), "rev-parse", "HEAD"], text=True).strip()
 (OUT / "SOURCE.json").write_text(json.dumps({

@@ -5,6 +5,29 @@ import { stamp, upgrade } from './accountsync.js';
 
 const DB = 'inlay-atlas', STORE = 'atlas', KEY = 'mine';
 
+const ITALY_LEGACY = {
+  'IT-piedmont': 'IT-21', 'IT-aosta-valley': 'IT-23', 'IT-lombardy': 'IT-25',
+  'IT-trentino-south-tyrol': 'IT-32', 'IT-veneto': 'IT-34', 'IT-friuli-venezia-giulia': 'IT-36',
+  'IT-liguria': 'IT-42', 'IT-emilia-romagna': 'IT-45', 'IT-tuscany': 'IT-52', 'IT-umbria': 'IT-55',
+  'IT-marche': 'IT-57', 'IT-lazio': 'IT-62', 'IT-abruzzo': 'IT-65', 'IT-molise': 'IT-67',
+  'IT-campania': 'IT-72', 'IT-apulia': 'IT-75', 'IT-basilicata': 'IT-77', 'IT-calabria': 'IT-78',
+  'IT-sicily': 'IT-82', 'IT-sardinia': 'IT-88',
+};
+
+function migrateLegacyIDs(atlas) {
+  for (const mapName of ['visits', 'wanted', 'modified']) {
+    const bag = atlas[mapName];
+    if (!bag) continue;
+    for (const [oldID, iso] of Object.entries(ITALY_LEGACY)) {
+      if (oldID in bag) {
+        if (!(iso in bag)) bag[iso] = bag[oldID];
+        delete bag[oldID];
+      }
+    }
+  }
+  return atlas;
+}
+
 function open() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
@@ -23,7 +46,7 @@ export async function load() {
     const db = await open();
     return await new Promise((resolve) => {
       const req = db.transaction(STORE).objectStore(STORE).get(KEY);
-      req.onsuccess = () => resolve(remember(upgrade({ ...emptyAtlas(), ...(req.result || {}) })));
+      req.onsuccess = () => resolve(remember(migrateLegacyIDs(upgrade({ ...emptyAtlas(), ...(req.result || {}) }))));
       req.onerror = () => resolve(remember(upgrade(emptyAtlas())));
     });
   } catch {
@@ -33,8 +56,13 @@ export async function load() {
 }
 
 // What was saved last, to tell which records each save changes (see accountsync.js `stamp`).
-let lastSaved = null;
-function remember(atlas) { lastSaved = structuredClone(atlas); return atlas; }
+let lastSaved = null, current = null;
+function remember(atlas) { lastSaved = structuredClone(atlas); current = atlas; return atlas; }
+/** The atlas as last loaded or saved (the page's own object). */
+export const latest = () => current;
+const listeners = new Set();
+/** Calls `fn` after every save (account sync uploads what changed). Returns a function to stop. */
+export function onSave(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 let queued = null, writing = false;
 export async function save(atlas) {
@@ -43,6 +71,7 @@ export async function save(atlas) {
   const stamped = stamp(lastSaved, atlas);
   Object.assign(atlas, { schema: stamped.schema, modified: stamped.modified, removedTrips: stamped.removedTrips });
   remember(atlas);
+  for (const fn of listeners) fn(atlas);
   queued = atlas;
   if (writing) return;
   writing = true;
@@ -83,14 +112,15 @@ export function addExport(atlas, file, known) {
   const summary = { visited: 0, wanted: 0, trips: 0, skipped: 0 };
   const next = structuredClone(atlas);
   for (const place of file.places) {
-    if (!known(place.id)) { summary.skipped++; continue; }
+    const id = ITALY_LEGACY[place.id] ?? place.id;
+    if (!known(id)) { summary.skipped++; continue; }
     if (place.visited) {
-      const had = next.visits[place.id];
-      if (!had) { next.visits[place.id] = {}; summary.visited++; }
-      if (place.date && DATE.test(place.date) && !next.visits[place.id].date) next.visits[place.id].date = place.date;
+      const had = next.visits[id];
+      if (!had) { next.visits[id] = {}; summary.visited++; }
+      if (place.date && DATE.test(place.date) && !next.visits[id].date) next.visits[id].date = place.date;
     }
-    if (place.wantToGo && !next.wanted[place.id]) {
-      next.wanted[place.id] = { ...(place.plan ?? {}), rank: Object.keys(next.wanted).length };
+    if (place.wantToGo && !next.wanted[id]) {
+      next.wanted[id] = { ...(place.plan ?? {}), rank: Object.keys(next.wanted).length };
       summary.wanted++;
     }
   }
