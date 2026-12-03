@@ -362,7 +362,7 @@ async function paintRegions(ctx, world, region, T, o) {
     }
   }
   // Marked regions: the rest fade back to paper, unless whole countries light up.
-  if (parentVisited && marked && !o.wholeCountries && region.countryID !== 'IT') {
+  if (parentVisited && marked && !o.wholeCountries) {
     ctx.fillStyle = 'rgba(238,230,211,0.72)';
     for (const [rid, r] of regions) if (!o.visitedAll.has(rid) && world.regions.rows.get(rid)?.markable !== false) ctx.fill(ringPath(r.rings, T), 'evenodd');
   }

@@ -426,7 +426,7 @@ export class AtlasRenderer {
           regionStencil(r);
           this.useSolid(shift); this.coverRect(r.entry.bounds, rgb(wash, t), 0xC0, 0xC0, false);
           r.layers.forEach((l, i) => this.layer(l, ready[i], shift, t, 0xC0));
-          if (s.region && s.region !== r.id) { this.useSolid(shift); this.coverRect(r.entry.bounds, rgb(wash, 0.76 * t), 0xC0, 0xC0, false); }
+          if (s.region && s.region !== r.id && (!marked || s.wholeCountries)) { this.useSolid(shift); this.coverRect(r.entry.bounds, rgb(wash, 0.76 * t), 0xC0, 0xC0, false); }
           regionClear(r);
           this.useSolid(shift); this.edges(r.entry, rgb(0xFFF9EA, 0.75 * t));
         }
@@ -462,8 +462,8 @@ export class AtlasRenderer {
         }
       }
     }
-    // Marked regions: the rest fade back to paper, state by state.
-    if (marked && !s.wholeCountries && !isItaly) {
+    // Marked regions: the rest fade back to paper, region by region.
+    if (marked && !s.wholeCountries) {
       for (const r of markable) {
         if (s.visited.has(r.id)) continue;
         regionStencil(r);
@@ -472,7 +472,7 @@ export class AtlasRenderer {
       }
       for (const r of markable) { this.useSolid(shift); this.edges(r.entry, [0.7, 0.7, 0.7, 0.7]); }
     }
-    if (s.region && !isItaly) {
+    if (s.region) {
       const r = detail.regions.get(s.region);
       if (r) { this.useSolid(shift); this.edges(r.entry, rgb(pal.select, 0.95)); }
     }

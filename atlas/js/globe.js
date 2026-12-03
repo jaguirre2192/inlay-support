@@ -139,21 +139,21 @@ void main(){
   float look = (1. - e) * (1. - e);
   // Light from the upper left, as on the flat map, fading as it flattens.
   float lit = dot(vec3(m, fwd), normalize(vec3(-0.35, 0.5, 0.8)));
-  rgb *= mix(1., 0.94 + 0.08 * lit, look);
-  vec3 haze = dark > 0.5 ? vec3(0.10, 0.15, 0.16) : vec3(0.97, 0.96, 0.93);
-  rgb = mix(rgb, haze, 0.22 * smoothstep(0.86, 1., mr) * look);
+  rgb *= mix(1., dark > 0.5 ? (0.94 + 0.08 * lit) : (0.92 + 0.09 * lit), look);
+  vec3 haze = dark > 0.5 ? vec3(0.10, 0.15, 0.16) : vec3(0.96, 0.94, 0.90);
+  rgb = mix(rgb, haze, (dark > 0.5 ? 0.22 : 0.14) * smoothstep(0.86, 1., mr) * look);
   // A faint pencil graticule every 15 degrees, thinning out toward the limb.
   float dpp = 57.2958 / radius;
   float latL = abs(fract(phi * 57.2958 / 15. + 0.5) - 0.5) * 15.;
   float lonL = abs(fract(lon * 57.2958 / 15. + 0.5) - 0.5) * 15. * cos(phi);
   float line = 1. - smoothstep(0., dpp * 0.9, min(latL, lonL));
-  vec3 pencil = dark > 0.5 ? vec3(0.55, 0.65, 0.66) : vec3(0.42, 0.50, 0.51);
-  rgb = mix(rgb, pencil, mix(0.07, 0.10, preview) * line * (1. - smoothstep(0.75, 1., mr)) * look);
+  vec3 pencil = dark > 0.5 ? vec3(0.55, 0.65, 0.66) : vec3(0.36, 0.45, 0.46);
+  rgb = mix(rgb, pencil, mix(0.09, 0.13, preview) * line * (1. - smoothstep(0.75, 1., mr)) * look);
   // A warm rim of light on the upper left, a cool shade on the lower right.
   vec2 tw = m / max(mr, 0.001);
   float rim = smoothstep(0.86, 1., mr) * look;
-  rgb += vec3(1., 0.92, 0.78) * 0.16 * rim * clamp(dot(tw, normalize(vec2(-0.6, 0.8))), 0., 1.);
-  rgb = mix(rgb, rgb * vec3(0.82, 0.86, 0.88), 0.28 * rim * clamp(dot(tw, normalize(vec2(0.6, -0.8))), 0., 1.));
+  rgb += vec3(1., 0.92, 0.78) * (dark > 0.5 ? 0.16 : 0.09) * rim * clamp(dot(tw, normalize(vec2(-0.6, 0.8))), 0., 1.);
+  rgb = mix(rgb, rgb * vec3(0.80, 0.85, 0.87), 0.30 * rim * clamp(dot(tw, normalize(vec2(0.6, -0.8))), 0., 1.));
 
   // The outline: the circle easing into the map's band (signed distances, CSS px).
   float dC = length(pos - sphere.xy) - radius;
@@ -696,13 +696,13 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
     };
   }, []);
 
-  // The picture: painted once per set of visits, wishes and theme (kept while hidden).
+  // The picture: painted when the globe is visible (or curling in), cached across toggles.
   useEffect(() => {
-    if (failed) return;
+    if (failed || (!active && curling == null)) return;
     let gone = false;
     prepareGlobe(world, visited, wanted, dark).then(() => { if (!gone) ctl.current?.request(); }).catch((err) => { console.warn(err); if (!gone) setFailed(true); });
     return () => { gone = true; };
-  }, [key, failed]);
+  }, [key, failed, active, curling]);
 
   // Showing it: facing what the flat map shows at the globe's centre, the first time.
   useEffect(() => {

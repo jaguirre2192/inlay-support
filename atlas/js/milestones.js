@@ -355,7 +355,7 @@ function MilestoneDetail({ Sheet, world, atlas, name, milestone: m, earnedOn, on
 
 /** The banner the map shows when a mark completes a milestone (AtlasScreen.milestoneBanner). */
 export function MilestoneBanner({ milestone, onDismiss, onOpen }) {
-  return html`<div class="ms-banner" role="status" aria-live="polite">
+  return html`<div class="ms-banner glass" role="status" aria-live="polite">
     <span class="ms-banner-seal"><${SealSymbol} name=${milestone.symbol} size=${18} /></span>
     <button class="ms-banner-words" onClick=${onOpen} disabled=${!onOpen}>
       <${Legend} color="var(--sage)">${t('Milestone collected')}<//>

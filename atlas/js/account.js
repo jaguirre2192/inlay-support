@@ -11,7 +11,7 @@ import { AccountSync, wire } from './accountsync.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
 /** Flip to true when sign-in launches (with the privacy policy that describes it). */
-export const ACCOUNTS_LIVE = false;
+export const ACCOUNTS_LIVE = true;
 
 const PREVIEW_KEY = 'inlay-accounts-preview', LINKED_KEY = 'inlay-account';
 const params = new URLSearchParams(location.search);
