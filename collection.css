@@ -62,7 +62,7 @@ svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;flex-s
 .hero{background-color:#263526;background-image:url(/assets/collection/gallery-wall.png);background-image:image-set(url(/assets/collection/gallery-wall.webp) type("image/webp"),url(/assets/collection/gallery-wall.png) type("image/png"));background-position:center;background-size:cover;background-repeat:no-repeat;color:var(--paper);min-height:900px;position:relative;overflow:hidden}
 .hero:before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,24,17,.27),transparent 28%,rgba(15,27,19,.13) 58%,rgba(10,23,16,.85));pointer-events:none}
 .hero-scene{position:relative;height:660px;display:flex;align-items:center;justify-content:center;padding-top:100px}
-.hero-print{width:min(64vw,820px);transform:rotate(-1.2deg)}
+.hero-print{width:min(64vw,820px);transform:none}
 .hero-copy{position:relative;display:grid;grid-template-columns:1fr 390px;align-items:end;gap:70px;padding-bottom:64px}
 .hero h1{font-size:clamp(66px,6.2vw,88px);max-width:720px}
 .hero-invitation p{font-size:16px;line-height:1.65;color:#f2ecdd;max-width:390px;margin-bottom:22px;text-wrap:pretty}
@@ -70,25 +70,31 @@ svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;flex-s
 .motion-toggle{border:1px solid rgba(245,240,228,.45);background:rgba(21,38,25,.3);color:var(--paper);display:inline-flex;align-items:center;justify-content:center;gap:12px;border-radius:2px;min-height:44px;padding:9px 14px;font-size:14px;margin-top:24px}
 .motion-toggle svg{width:16px;height:16px}
 .motion-toggle:focus-visible{outline-color:var(--paper)}
-.hero .print-frame{box-shadow:0 2px 3px #00000080,0 22px 44px #00000088}
-.print-frame{--frame:10px;padding:var(--frame);background:linear-gradient(110deg,#aa8554,#c9aa77 28%,#ad8957 58%,#cfb282);box-shadow:0 3px 6px #00000025,9px 18px 29px #00000020;transition:background .3s,padding .3s}
-.print-frame picture{display:block;background:var(--paper)}
+/* Physical gallery frame: true 45-degree mitered natural white oak rails, subtle wood grain, bevel highlight, recessed rabbet, museum glass sheen, and directional wall shadows. */
+.print-frame{--frame:13px;position:relative;padding:0;border:var(--frame) solid transparent;border-top-color:#ceb790;border-left-color:#c3a87f;border-right-color:#aa8c62;border-bottom-color:#977950;background:var(--paper);box-shadow:0 0 0 1px rgba(84,62,36,.28),1px 2px 0 rgba(78,58,34,.38),2px 4px 8px rgba(32,28,20,.22),8px 16px 26px rgba(32,28,20,.16),20px 32px 52px rgba(32,28,20,.12),32px 48px 76px rgba(32,28,20,.06);transition:transform .6s var(--ease),box-shadow .6s var(--ease)}
+.print-frame::before{content:'';position:absolute;inset:calc(-1 * var(--frame));pointer-events:none;z-index:3;box-shadow:inset 1px 1px 0 rgba(255,249,236,.48),inset -1px -1px 0 rgba(54,36,16,.32),inset 2.5px 2.5px 4px rgba(255,246,226,.14),inset -2.5px -2.5px 4px rgba(46,30,14,.16)}
+.print-frame::after{content:'';position:absolute;inset:calc(-1 * var(--frame));padding:var(--frame);pointer-events:none;z-index:2;background-image:linear-gradient(118deg,rgba(255,249,235,.14) 0%,transparent 28%,rgba(62,40,16,.09) 56%,rgba(255,248,230,.08) 80%,rgba(54,34,14,.10) 100%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+.print-frame picture{position:relative;display:block;background:var(--paper);overflow:hidden}
+.print-frame picture::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 2px 3px 6px rgba(24,18,10,.26),inset 0 1px 2px rgba(24,18,10,.34),inset -1px -1px 2px rgba(255,250,238,.36),inset 0 0 0 1px rgba(46,32,16,.24),inset 0 0 24px rgba(36,28,18,.045);background:linear-gradient(128deg,rgba(255,253,246,.08) 0%,rgba(255,253,246,.02) 32%,transparent 48%,rgba(255,253,246,0) 76%,rgba(34,28,18,.03) 100%)}
 .print-frame img{display:block;width:100%;height:auto;background:var(--paper)}
+/* Hero wall is lit by warm afternoon sunlight from upper-right: match rail shading, room light falloff across the print, rabbet shadow, and lower-left cast shadow. */
+.hero .print-frame{--frame:15px;border-top-color:#d2ba92;border-right-color:#c6a87c;border-left-color:#9b7d54;border-bottom-color:#866842;box-shadow:0 0 0 1px rgba(48,32,14,.50),-2px 2px 0 rgba(68,48,24,.74),-3px 5px 9px rgba(5,12,8,.56),-11px 18px 26px rgba(5,12,8,.50),-24px 36px 54px rgba(4,10,6,.42),-40px 56px 84px rgba(3,9,5,.28)}
+.hero .print-frame::before{box-shadow:inset -1px 1px 0 rgba(255,248,232,.48),inset 1px -1px 0 rgba(40,26,10,.42),inset -2.5px 2.5px 4px rgba(255,244,220,.16),inset 2.5px -2.5px 5px rgba(32,20,8,.24)}
+.hero .print-frame picture::after{box-shadow:inset -3px 3px 7px rgba(18,12,6,.36),inset 0 1px 2px rgba(18,12,6,.44),inset 1px -1px 2px rgba(255,248,232,.24),inset 0 0 0 1px rgba(36,24,10,.30),inset 0 0 28px rgba(24,20,12,.09);background:radial-gradient(ellipse 75% 70% at 88% 12%,rgba(255,243,212,.11),transparent 62%),linear-gradient(232deg,rgba(255,246,222,.09) 0%,rgba(255,246,222,.02) 30%,transparent 48%,rgba(14,22,16,.11) 100%)}
 .intro{padding-block:100px 88px;display:grid;grid-template-columns:1.25fr 1fr;gap:90px;align-items:center}
 .intro h2{max-width:760px}
 .intro p{max-width:410px;line-height:1.8;color:var(--muted);text-wrap:pretty}
 .collection-feature{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:7vw;padding-bottom:100px}
-.art-stage{background:#e3decf;display:grid;place-items:center;padding:12% 10%;position:relative}
-.world-stage{padding:9% 8%;background:#e3dfd1}
+.art-stage{background-color:#e3decf;background-image:radial-gradient(ellipse 90% 80% at 24% 14%,rgba(255,253,247,.52),transparent 68%),linear-gradient(155deg,rgba(255,253,246,.16) 0%,transparent 56%,rgba(34,56,46,.065) 100%);display:grid;place-items:center;padding:12% 10%;position:relative}
+.world-stage{padding:9% 8%;background-color:#e3dfd1}
 .edition-copy h2{font-size:clamp(40px,4vw,58px);margin-bottom:19px}
 .edition-copy p{color:var(--muted);line-height:1.8;max-width:360px;margin-bottom:28px;text-wrap:pretty}
 .editions-duo{display:grid;grid-template-columns:.85fr 1fr;gap:6vw;padding-bottom:120px;align-items:start}
 .edition-link{text-decoration:none;display:block}
-.edition-link .print-frame{transition:transform .6s var(--ease)}
-.edition-link:hover .print-frame{transform:translateY(-3px)}
+.edition-link:hover .print-frame{transform:translateY(-4px);box-shadow:0 0 0 1px rgba(84,62,36,.32),1px 2px 0 rgba(78,58,34,.42),3px 6px 9px rgba(32,28,20,.20),10px 19px 28px rgba(32,28,20,.16),22px 36px 56px rgba(32,28,20,.13),34px 52px 82px rgba(32,28,20,.07)}
 .edition-link .art-stage{min-height:540px}
 .portrait-stage .print-frame{width:min(83%,330px)}
-.memory-stage{background:#d9decf;padding-block:11%}
+.memory-stage{background-color:#d9decf;padding-block:11%}
 .memory-stage .print-frame{width:min(80%,390px)}
 .cinema{background:var(--ink);color:var(--paper);position:relative;overflow:hidden;min-height:640px}
 .cinema-poster,.cinema-poster img,.cinema video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -168,16 +174,16 @@ svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;flex-s
 .collection-note{border-block:1px solid var(--line);padding-block:18px;font-size:14px;color:var(--muted);max-width:none;margin-bottom:45px}
 .catalogue{display:grid;grid-template-columns:1fr 1fr;gap:65px 6vw;padding-bottom:100px}
 .catalogue .edition-link:first-child{grid-column:1/-1}
-.catalogue .edition-link:first-child .art-stage{padding:6% 15%;background:#dedfd0}
+.catalogue .edition-link:first-child .art-stage{padding:6% 15%;background-color:#dedfd0}
 .catalogue .edition-link:first-child .print-frame{max-width:880px;width:100%}
 .catalogue .portrait-stage,.catalogue .memory-stage{min-height:590px}
 .breadcrumbs{display:flex;gap:12px;align-items:center;font-size:14px;margin-bottom:30px}
 .breadcrumbs a{display:inline-flex;align-items:center;min-height:44px}
 .product-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:6vw;align-items:start;padding-bottom:100px}
 .product-visual{min-width:0}
-.preview-stage{background:#e3dfd1;padding:14% 8%;display:grid;place-items:center;min-height:430px}
-.preview-stage[data-kind=country],.preview-stage[data-kind=memory]{padding:12% 18%;background:#d9decf;min-height:620px}
-.preview-stage[data-kind=country]{background:#e3decf}
+.preview-stage{background-color:#e3dfd1;background-image:radial-gradient(ellipse 90% 80% at 24% 14%,rgba(255,253,247,.52),transparent 68%),linear-gradient(155deg,rgba(255,253,246,.16) 0%,transparent 56%,rgba(34,56,46,.065) 100%);padding:14% 8%;display:grid;place-items:center;min-height:430px}
+.preview-stage[data-kind=country],.preview-stage[data-kind=memory]{padding:12% 18%;background-color:#d9decf;min-height:620px}
+.preview-stage[data-kind=country]{background-color:#e3decf}
 .product-visual figcaption,.gift-visual figcaption{font-size:12px;line-height:1.7;color:var(--muted);margin-top:16px}
 .product-panel h1{font-size:clamp(50px,5vw,72px);margin-bottom:20px}
 .product-tagline{font:27px/1.3 Instrument,serif;margin-bottom:25px}
@@ -201,7 +207,7 @@ svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;flex-s
 .gift-intro h1{font-size:clamp(52px,5.6vw,80px)}
 .gift-intro p,.gift-copy>p,.gift-friend p,.gift-sharing p{font-size:16px;line-height:1.8;color:var(--muted);max-width:48ch}
 .gift-feature{display:grid;grid-template-columns:1.5fr 1fr;gap:6vw;align-items:center;padding-bottom:90px}
-.gift-art{background:#dedfd0;padding:11% 7%}
+.gift-art{background-color:#dedfd0;background-image:radial-gradient(ellipse 90% 80% at 24% 14%,rgba(255,253,247,.52),transparent 68%),linear-gradient(155deg,rgba(255,253,246,.16) 0%,transparent 56%,rgba(34,56,46,.065) 100%);padding:11% 7%}
 .gift-art .print-frame{width:100%}
 .gift-copy h2,.gift-friend h2,.gift-sharing h2{font-size:52px;margin-bottom:22px}
 .gift-copy p+p{margin-top:18px}
@@ -209,7 +215,7 @@ svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;flex-s
 .gift-copy .proof-note{font-size:14px}
 .gift-friend{display:grid;grid-template-columns:1fr 1.5fr;gap:9vw;align-items:center;padding:80px 0;border-top:1px solid var(--line)}
 .gift-friend .text-link{margin-top:20px}
-.gift-friend-art{background:#ded7c7;padding:10% 8%}
+.gift-friend-art{background-color:#ded7c7;background-image:radial-gradient(ellipse 90% 80% at 24% 14%,rgba(255,253,247,.52),transparent 68%),linear-gradient(155deg,rgba(255,253,246,.16) 0%,transparent 56%,rgba(34,56,46,.065) 100%);padding:10% 8%}
 .gift-sharing{display:grid;grid-template-columns:1fr 1fr;gap:9vw;padding:75px 0 100px;border-top:1px solid var(--line)}
 .gift-sharing p{margin-bottom:22px}
 .main-nav a{min-height:44px;display:inline-flex;align-items:center}
@@ -232,8 +238,8 @@ summary:focus-visible{outline:2px solid #7d542d}
  .hero{min-height:0;background-position:54% 30%}
  .hero:before{background:linear-gradient(180deg,#12291c55,transparent 28%,#14291f91 52%,#14271dee)}
  .hero-scene{height:360px;padding-top:96px;align-items:center}
- .hero-print{width:calc(100vw - 44px);max-width:550px;transform:rotate(-1deg)}
- .hero .print-frame{--frame:6px}
+ .hero-print{width:calc(100vw - 44px);max-width:550px;transform:none}
+ .hero .print-frame{--frame:8px}
  .hero-copy{display:block;padding:22px 24px 60px}
  .hero h1{font-size:60px;line-height:1.01;letter-spacing:-.03em;max-width:550px}
  .hero-invitation{margin-top:26px}
@@ -241,7 +247,7 @@ summary:focus-visible{outline:2px solid #7d542d}
  .hero .button{min-width:0;width:100%;justify-content:space-between;padding-inline:18px}
  .hero-app-link{margin-top:10px}
  .hero-credit{font-size:12px;left:24px;bottom:14px}
- .print-frame{--frame:7px}
+ .print-frame{--frame:9px}
  .intro{display:block;padding-block:62px 50px}
  .intro h2{font-size:43px;line-height:1.08;margin-bottom:24px}
  .intro p{font-size:16px;line-height:1.8;max-width:450px}
