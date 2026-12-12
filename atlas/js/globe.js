@@ -13,7 +13,7 @@
 //   <link rel="stylesheet" href="./css/globe.css">
 //
 // GlobeLaunch { world, atlas, dark, view, insets?, onDone }
-//   The launch: a ruled sphere, the globe turning west for about six seconds (a touch or a key ends
+//   The launch: a ruled sphere, the globe turning west for about three seconds (a touch or a key ends
 //   it sooner), resting on what the flat World view shows at the globe's centre, opening out
 //   into the flat map in one motion, then a crossfade to the real map and `onDone()`.
 //   Put it inside the map's host (position: absolute; inset: 0), above the map and below the
@@ -44,11 +44,11 @@
 // prepareGlobe(world, visited, wanted, dark)  paints the texture ahead of time (a promise).
 
 import { h } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from './i18n.js';
-import { paintPlaces } from './placeart.js';
-import { VERTEX, FRAGMENT } from './globe-shaders.js';
+import { getEngine, mount, draw, keyOf, hosts, prepareGlobe } from './globe-engine.js';
+export { prepareGlobe };
 import { contains } from './inlr.js';
 
 const html = htm.bind(h);
@@ -85,170 +85,6 @@ const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
 /** The app's mapping of a pinch on the zoomed-out map to curl progress (NativeAtlasView.curlPinched). */
 export const curlProgress = (baseScale, scale) => clamp((baseScale - scale) / (baseScale * 0.5), 0, 1);
-
-// ---- the shared WebGL2 canvas --------------------------------------------------------------
-let engine = null;
-function getEngine() {
-  if (engine) return engine;
-  const canvas = document.createElement('canvas');
-  canvas.className = 'globe-gl';
-  canvas.setAttribute('aria-hidden', 'true');
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-  if (!gl) return (engine = { failed: true });
-  const shader = (type, src) => {
-    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('globe shader: ' + gl.getShaderInfoLog(s));
-    return s;
-  };
-  try {
-    const prog = gl.createProgram();
-    gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAGMENT));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('globe program: ' + gl.getProgramInfoLog(prog));
-    const u = {};
-    for (const name of ['map', 'size', 'dpr', 'center', 'scene', 'sphere', 'target', 'box', 'open', 'dark', 'preview', 'shown', 'paper', 'ink']) u[name] = gl.getUniformLocation(prog, name);
-    // A complete sampler for the graticule while the map tiles are being painted.
-    const blank = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, blank);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
-    engine = { canvas, gl, blank, prog, u, vao: gl.createVertexArray(), texture: null, key: null, painting: null, size: [1, 1], dpr: 1, width: 0 };
-    canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); engine.lost = true; engine.texture = null; engine.key = null; });
-  } catch (err) {
-    console.error(err);
-    engine = { failed: true };
-  }
-  return engine;
-}
-
-/**
- * Puts the shared canvas in `host` and keeps it sized to it; `onResize` runs after each fit.
- * Hosts stack: the newest holds the canvas, and when it lets go the one before takes it back
- * (the launch can sit over a mounted, hidden GlobeView). Returns a detach function.
- */
-const hosts = [];
-function mount(host, onResize) {
-  const e = getEngine();
-  const entry = { host, onResize, ro: null };
-  const fit = () => {
-    if (hosts[hosts.length - 1] !== entry) return;
-    const r = host.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    e.size = [Math.max(1, r.width), Math.max(1, r.height)]; e.dpr = dpr;
-    const w = Math.round(e.size[0] * dpr), hh = Math.round(e.size[1] * dpr);
-    if (e.canvas.width !== w || e.canvas.height !== hh) { e.canvas.width = w; e.canvas.height = hh; }
-    entry.onResize?.();
-  };
-  entry.fit = fit;
-  hosts.push(entry);
-  host.prepend(e.canvas);
-  entry.ro = new ResizeObserver(fit); entry.ro.observe(host); fit();
-  return {
-    set onResize(f) { entry.onResize = f; },
-    detach() {
-      entry.ro.disconnect();
-      const top = hosts[hosts.length - 1] === entry;
-      hosts.splice(hosts.indexOf(entry), 1);
-      if (!top) return;
-      if (e.canvas.parentNode === host) e.canvas.remove();
-      const back = hosts[hosts.length - 1];
-      if (back) { back.host.prepend(e.canvas); back.fit(); }
-    },
-  };
-}
-
-const keyOf = (visited, wanted, dark) => `${dark ? 'd' : 'l'}|${[...visited].sort().join(',')}|${[...wanted].sort().join(',')}`;
-const nextFrame = () => new Promise((r) => setTimeout(r, 0));
-
-/**
- * Paints the flat atlas into the globe's texture: 8192 wide where the GPU allows (and the
- * device isn't a small, low-memory one), else 4096; in four vertical strips so no canvas
- * passes Safari's 16.7-megapixel limit, uploaded into one mipmapped texture.
- */
-export function prepareGlobe(world, visited, wanted, dark) {
-  const e = getEngine();
-  if (e.failed) return Promise.reject(new Error('WebGL2 unavailable'));
-  const key = keyOf(visited, wanted, dark);
-  if (e.key === key && e.texture) return Promise.resolve();
-  if (e.painting?.key === key) return e.painting.promise;
-  const gl = e.gl, job = { key };
-  job.promise = (async () => {
-    const [, , W, H] = world.frame;
-    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    const small = (navigator.deviceMemory && navigator.deviceMemory < 4) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600);
-    const widths = (small ? [4096] : [8192, 4096]).filter((w) => w <= max);
-    if (!widths.length) widths.push(Math.min(4096, max));
-    const strip = document.createElement('canvas');
-    for (const width of widths) {
-      const height = Math.round(width * H / W), levels = Math.floor(Math.log2(width)) + 1, tile = width / 4;
-      while (gl.getError() !== gl.NO_ERROR) { /* clear */ }
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, width, height);
-      if (gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(tex); continue; }
-      strip.width = tile; strip.height = height;
-      const ctx = strip.getContext('2d');
-      if (!ctx) { gl.deleteTexture(tex); continue; }
-      let ok = true;
-      for (let i = 0; i < 4; i++) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, tile, height);
-        await paintPlaces(ctx, world, { rect: [i * W / 4, 0, W / 4, H], width: tile, height, inked: visited, outlined: wanted, dark, sea: true, paperAll: true });
-        if (e.painting !== job || e.lost) { gl.deleteTexture(tex); return; }
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, i * tile, 0, gl.RGBA, gl.UNSIGNED_BYTE, strip);
-        if (gl.getError() !== gl.NO_ERROR) { ok = false; break; }
-        await nextFrame();
-      }
-      if (!ok) { gl.deleteTexture(tex); continue; }
-      // A preview frame may have changed the binding during the last yield.
-      if (e.painting !== job || e.lost) { gl.deleteTexture(tex); return; }
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-      if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      strip.width = strip.height = 1;
-      if (e.texture) gl.deleteTexture(e.texture);
-      e.texture = tex; e.key = key; e.width = width;
-      return;
-    }
-    throw new Error('The globe’s picture could not be made.');
-  })();
-  e.painting = job;
-  job.promise.finally(() => { if (e.painting === job) e.painting = null; }).catch(() => {});
-  return job.promise;
-}
-
-const PAPER = { light: [0xFB, 0xF8, 0xF1], dark: [0x1A, 0x22, 0x20] };
-const INK = { light: [0x1F, 0x2B, 0x27], dark: [0xEF, 0xE8, 0xD8] };
-const unit = (c) => c.map((v) => v / 255);
-
-/** One frame: the globe facing lat/lon, part way (`open`) to the flat world at `target`. */
-function draw({ lat, lon, sphere, target, open = 0, dark, preview = false, shown = 1 }) {
-  const e = engine; if (!e || e.failed || e.lost) return;
-  const gl = e.gl, u = e.u, [w, hh] = e.size;
-  gl.viewport(0, 0, e.canvas.width, e.canvas.height);
-  gl.useProgram(e.prog);
-  gl.bindVertexArray(e.vao);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, e.texture ?? e.blank);
-  gl.uniform1i(u.map, 0);
-  gl.uniform2f(u.size, w, hh); gl.uniform1f(u.dpr, e.dpr);
-  gl.uniform2f(u.center, lat * Math.PI / 180, lon * Math.PI / 180);
-  gl.uniform2f(u.scene, e.scene[0], e.scene[1]);
-  gl.uniform3f(u.sphere, sphere[0], sphere[1], sphere[2]);
-  const tg = target ?? [0, 0, w, w * e.scene[1] / e.scene[0]];
-  gl.uniform4f(u.target, tg[0], tg[1], tg[2], tg[3]);
-  // The flat map wraps sideways, so its band runs the window's full width.
-  gl.uniform4f(u.box, -4, tg[1], w + 8, tg[3]);
-  gl.uniform1f(u.open, open); gl.uniform1f(u.dark, dark ? 1 : 0); gl.uniform1f(u.preview, preview ? 1 : 0); gl.uniform1f(u.shown, e.texture ? shown : 0);
-  gl.uniform3fv(u.paper, unit(dark ? PAPER.dark : PAPER.light));
-  gl.uniform3fv(u.ink, unit(dark ? INK.dark : INK.light));
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
 
 // ---- layout ---------------------------------------------------------------------------------
 /** Where the globe stands: the band the map frames places in, clear of the chrome, padded. */
@@ -306,7 +142,7 @@ function useLatest(value) { const r = useRef(value); r.current = value; return r
 const setsOf = (atlas) => [new Set(Object.keys(atlas?.visits ?? {})), new Set(Object.keys(atlas?.wanted ?? {}))];
 
 // ---- the launch ----------------------------------------------------------------------------
-const INTRO_SECONDS = 6.5, INTRO_DEG_PER_SECOND = 7, UNFOLD_SECONDS = 2.1, FADE_IN = 0.6;
+const INTRO_SECONDS = 3.2, INTRO_DEG_PER_SECOND = 10, UNFOLD_SECONDS = 1.35, FADE_IN = 0.6;
 
 export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
   const host = useRef(null);
@@ -360,7 +196,7 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
           draw({ lat, lon: l, sphere, target, open: 0, dark: d, preview: true, shown });
           if (!stopped && tnow - introEpoch >= INTRO_SECONDS) stop();
         } else {
-          const tt = (tnow - unfoldAt) / UNFOLD_SECONDS;
+          const tt = (tnow - unfoldAt) / unfoldDuration;
           const face = ease(tt / 0.45), open = ease((tt - 0.18) / 0.82);
           draw({ lat: from.lat + (facing.lat - from.lat) * face, lon: from.lon + wrapped(facing.lon - from.lon) * face,
                  sphere, target, open, dark: d, preview: true, shown });
@@ -369,7 +205,7 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
       }
       if (!finished) raf = requestAnimationFrame(frame);
     };
-    held.onResize = () => { if (area) area = globeArea(e.size, props.current.insets); if (!raf && !finished) frame(); };
+    held.onResize = () => { if (area) measure(); if (!raf && !finished) frame(); };
     measure();
     lon = wrapped(facing.lon + INTRO_DEG_PER_SECOND * INTRO_SECONDS);
     frame();
@@ -384,7 +220,8 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
       })
       .catch((err) => { console.warn(err); stop(); });
     // A touch or a key ends the turn where it has got to.
-    const interrupt = () => stop();
+    let unfoldDuration = UNFOLD_SECONDS;
+    const interrupt = () => { if (!stopped) unfoldDuration = 0.55; stop(); };
     node.addEventListener('pointerdown', interrupt);
     addEventListener('keydown', interrupt);
     const onMotion = () => { if (reduceMotion.matches) finish(); };
@@ -446,10 +283,13 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
       const visible = props.current.active || c != null;
       if (!visible) return;
       if (c != null) {
-        const f = facing(), k = ease((1 - c) / 0.5);
+        // Fade in the live labels only when the projections agree.
+        node.style.opacity = smooth(c / 0.23);
+        const f = facing(), k = smooth((1 - c) / 0.56);
         const lat = s.lat + (f.lat - s.lat) * k, lon = s.lon + wrapped(f.lon - s.lon) * k;
-        draw({ lat, lon, sphere: sphere(), target: target(), open: ease((1 - c - 0.12) / 0.88), dark: props.current.dark });
+        draw({ lat, lon, sphere: sphere(), target: target(), open: smooth(1 - c), dark: props.current.dark });
       } else {
+        node.style.opacity = 1;
         draw({ lat: s.lat, lon: s.lon, sphere: sphere(), target: target(), open: 0, dark: props.current.dark });
       }
     };
@@ -466,17 +306,19 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
       }
       if (s.settle) {
         const st = s.settle, tt = st.duration > 0 ? clamp((ms - st.begin) / 1000 / st.duration, 0, 1) : 1;
-        s.curl = st.from + (st.to - st.from) * (1 - Math.pow(1 - tt, 3));
+        s.curl = st.from + (st.to - st.from) * (st.button ? tt : 1 - Math.pow(1 - tt, 3));
         if (tt >= 1) {
           s.settle = null; const toGlobe = st.to >= 1;
           if (toGlobe && s.fromMap) { const f = facing(); s.lat = f.lat; s.lon = f.lon; }
           if (!toGlobe) s.zoom = 1;
           // Kept on screen until the app has shown (or hidden) the globe to match.
-          const waits = st.fromMap ? toGlobe && !props.current.active : !toGlobe && props.current.active;
+          const waits = !st.button && toGlobe !== props.current.active;
           s.hold = waits ? st.to : null;
           s.curl = null; s.fromMap = false; setCurling(waits ? 'globe' : null);
-          if (!toGlobe && !st.fromMap) props.current.onFlat?.();
-          props.current.onCurlEnd?.(toGlobe);
+          if (!st.button) {
+            if (!toGlobe && !st.fromMap) props.current.onFlat?.();
+            props.current.onCurlEnd?.(toGlobe);
+          }
           describe();
         } else again = true;
       }
@@ -502,7 +344,22 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
       s.curl = p;
       request();
     };
-    ctl.current = { request, describe, s, render };
+    // A second press reverses from the exact frame already on screen.
+    const switchView = (toGlobe) => {
+      clearTimeout(wheelIdle);
+      s.vel = null;
+      const from = s.curl ?? (toGlobe ? 0 : 1), to = Number(toGlobe);
+      if (toGlobe && from === 0) {
+        const f = facing();
+        s.lat = f.lat; s.lon = f.lon; s.zoom = 1; s.placed = true;
+      }
+      s.fromMap = false;
+      s.curl = from;
+      s.settle = { button: true, from, to, begin: performance.now(), duration: 0.78 * Math.abs(to - from) };
+      setCurling(toGlobe ? 'globe' : 'map');
+      render(); request();
+    };
+    ctl.current = { request, describe, s, switchView, node };
     live = { curl };
 
     // Gestures: one finger turns (or taps), two pinch; wheel zooms.
@@ -518,7 +375,7 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
       curl(1 - clamp((z / ZOOM_MAX - 1) / 0.9, 0, 1), false, false);
     };
     const down = (ev) => {
-      if (s.fromMap && s.curl != null) return;
+      if (s.settle?.button || (s.fromMap && s.curl != null)) return;
       node.setPointerCapture?.(ev.pointerId);
       pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       s.vel = null;
@@ -575,7 +432,7 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
       if (id) props.current.onPick?.(id);
     };
     const wheel = (ev) => {
-      if (s.fromMap && s.curl != null) return;
+      if (s.settle?.button || (s.fromMap && s.curl != null)) return;
       ev.preventDefault();
       s.vel = null;
       const current = s.curl != null ? ZOOM_MAX * (1 + (1 - s.curl) * 0.9) : s.zoom;
@@ -613,9 +470,42 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
   useEffect(() => {
     if (failed || (!active && curling == null)) return;
     let gone = false;
-    prepareGlobe(world, visited, wanted, dark).then(() => { if (!gone) ctl.current?.request(); }).catch((err) => { console.warn(err); if (!gone) setFailed(true); });
+    prepareGlobe(world, visited, wanted, dark).then(() => {
+      const c = ctl.current;
+      if (gone || !c || getEngine().key !== key) return;
+      if (c.pending && active) {
+        c.pending = false;
+        c.node.style.visibility = '';
+        if (!reduceMotion.matches) c.switchView(true);
+      }
+      c.request();
+    }).catch((err) => { console.warn(err); if (!gone) setFailed(true); });
     return () => { gone = true; };
   }, [key, failed, active, curling]);
+
+  const previousActive = useRef(active);
+  useLayoutEffect(() => {
+    const changed = active !== previousActive.current;
+    previousActive.current = active;
+    const c = ctl.current;
+    if (!changed || !c || failed || c.s.hold != null) return;
+    // Keep the flat renderer visible while recently visited artwork uploads.
+    // The painting effect below starts the turn only for the latest texture.
+    c.pending = active && !reduceMotion.matches && getEngine().key !== key;
+    if (c.pending) {
+      c.s.curl = c.s.settle = c.s.vel = null;
+      c.node.style.opacity = 0;
+      c.node.style.visibility = 'hidden';
+      return;
+    }
+    c.node.style.visibility = '';
+    if (!reduceMotion.matches && getEngine().key === key) c.switchView(active);
+    else {
+      c.s.curl = c.s.settle = c.s.vel = null;
+      setCurling(null);
+      c.request();
+    }
+  }, [active]);
 
   // Showing it: facing what the flat map shows at the globe's centre, the first time.
   useEffect(() => {

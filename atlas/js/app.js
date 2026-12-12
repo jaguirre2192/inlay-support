@@ -1,6 +1,8 @@
 import { h, render } from 'preact';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import htm from 'htm';
+import { GROUPS, groupTitle, Legend, kindWord, Panel } from './panel.js';
+export { kindWord };
 import { Flag } from './flag.js';
 import { readWorld, readLand } from './inlr.js';
 import { AtlasMap } from './map.js';
@@ -8,17 +10,10 @@ import * as store from './store.js';
 import { t, useLanguage, preferredLanguage, countryName, placeName, tracking, upper, LANGUAGES, language } from './i18n.js';
 
 const html = htm.bind(h);
-const GROUPS = ['europe', 'asia', 'africa', 'north-america', 'south-america', 'oceania'];
-const GROUP_TITLE = { europe: 'Europe', asia: 'Asia', africa: 'Africa', 'north-america': 'North America', 'south-america': 'South America', oceania: 'Oceania' };
-const groupTitle = (g) => t(GROUP_TITLE[g] ?? g);
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const COUNTRY_ART = (image) => `/print/assets/art/${image}`;
 
 // ---- helpers ---------------------------------------------------------------------------------
-function Legend({ children, color, class: cls = '' }) {
-  return html`<span class=${'legend ' + cls} style=${{ color, letterSpacing: tracking() }}>${typeof children === 'string' ? upper(children) : children}</span>`;
-}
-
 function useDark(prefs) {
   const [system, setSystem] = useState(darkQuery.matches);
   useEffect(() => { const f = () => setSystem(darkQuery.matches); darkQuery.addEventListener('change', f); return () => darkQuery.removeEventListener('change', f); }, []);
@@ -206,7 +201,7 @@ function App({ world, initial }) {
       <div class="map" ref=${mapHost} role="application" aria-label=${t('World')}></div>
       ${mapReady && html`<${GlobeView} world=${world} atlas=${atlas} dark=${dark} view=${() => map.current?.view}
           insets=${() => map.current?.options.insets()} active=${globe && area.kind === 'world' && !selected}
-          onPick=${(id) => { setGlobe(false); choose(id); }} onFlat=${() => setGlobe(false)} onCurlEnd=${(g) => setGlobe(g)} />`}
+          onPick=${(id) => { setGlobe(false); choose(id); }} onFlat=${() => setGlobe(false)} onCurlEnd=${(g) => { if (g) { setSelected(null); setRegion(null); setArea({ kind: 'world' }); } setGlobe(g); }} />`}
       ${mapReady && launching && html`<${GlobeLaunch} world=${world} atlas=${atlas} dark=${dark} view=${() => map.current?.view}
           insets=${() => map.current?.options.insets()} onDone=${() => setLaunching(false)} />`}
       <div class="wash" aria-hidden="true"></div>
@@ -220,16 +215,16 @@ function App({ world, initial }) {
         <span class="bar"><i style=${{ width: (counts.countries / world.countryCount * 100) + '%' }}></i></span>
         ${counts.territories > 0 && html`<span class="count-sub">+ ${counts.territories} ${counts.territories === 1 ? t('Territory').toLocaleLowerCase(language()) : t('Territories').toLocaleLowerCase(language())}</span>`}
       </button>
-      <nav class="rail" aria-label=${t('Atlas controls')}>
-        <button class="glass round" onClick=${() => setSheet('search')} aria-label=${t('Find a place')} title=${t('Find a place')}>
+      <nav class="glass rail" aria-label=${t('Atlas controls')}>
+        <button class="round" onClick=${() => setSheet('search')} aria-label=${t('Find a place')} title=${t('Find a place')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
         </button>
-        <button class="glass round" onClick=${toggleGlobe}
+        <button class="round" onClick=${toggleGlobe}
             aria-label=${globe ? t('Show flat map') : t('Show globe')} title=${globe ? t('Show flat map') : t('Show globe')}>
-          ${globe ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M3 12h18M12 6v12"/></svg>`
+          ${globe ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg>`
                   : html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>`}
         </button>
-        <button class="glass round" onClick=${() => setSheet('settings')} aria-label=${t('Settings')} title=${t('Settings')}>
+        <button class="round" onClick=${() => setSheet('settings')} aria-label=${t('Settings')} title=${t('Settings')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
       </nav>
@@ -266,106 +261,6 @@ function App({ world, initial }) {
           onSave=${(date) => { update((a) => { a.visits[sheet.id] = { ...(a.visits[sheet.id] ?? {}), date: date ?? undefined }; if (!date) delete a.visits[sheet.id].date; return a; }); setSheet(null); }}
           onClose=${() => setSheet(null)} />`}
       ${atlas.memoryOnly && html`<p class="memory-note">${tw('This browser isn’t keeping data, so your atlas lasts until you close the page. Export it to keep it.')}</p>`}
-    </div>`;
-}
-
-// ---- the place panel -------------------------------------------------------------------------
-/** What a country's subregions are called, lowercase plural (PlaceNames.kind in the app). */
-const KINDS = ['states', 'provinces', 'prefectures', 'voivodeships', 'autonomous communities', 'divisions', 'island groups', 'areas', 'countries'];
-export const kindWord = (kind) => t(KINDS.includes(kind) ? kind : 'regions');
-
-function Panel({ ref_, world, atlas, area, selected, region, name, regionName, visited, wanted, counts, banner, onDismissBanner,
-                 onWorld, onGroup, onChoose, onCountry, onRegions, onMark, onUnmark, onWant, onDate, onInfo,
-                 milestone, onMilestone, onDismissMilestone }) {
-  const row = selected ? world.rows.get(selected) : null;
-  const regionRow = region ? world.regions.rows.get(region) : null;
-  const target = regionRow && regionRow.markable !== false ? region : row?.id;
-  const isVisited = target && visited.has(target), isWanted = row && !regionRow && wanted.has(row.id);
-  const date = target && atlas.visits[target]?.date;
-  const share = Math.round(counts.countries / world.countryCount * 100);
-  const markable = row ? (world.regions.byCountry.get(row.id) ?? []).filter((r) => r.markable !== false) : [];
-  let title, legend;
-  if (regionRow) {
-    title = regionName(region);
-    const parts = [name(row.id)];
-    if (regionRow.markable !== false) parts.push(isVisited ? (date ? t('Visited %@', formatDate(date)) : t('Visited')) : t('Not yet visited'));
-    legend = parts.join(' · ');
-  } else if (row) {
-    title = name(row.id);
-    const parts = [row.kind === 'territory' ? t('Territory') : groupTitle(row.group)];
-    if (isVisited) parts.push(date ? t('Visited %@', formatDate(date)) : t('Visited'));
-    else if (isWanted) parts.push(t('On your Want to go list'));
-    else parts.push(t('Not yet visited'));
-    legend = parts.join(' · ');
-  } else if (area.kind === 'group') {
-    title = groupTitle(area.id);
-    legend = t('%@ · %lld destinations', groupTitle(area.id), world.byGroup[area.id].length);
-  } else {
-    title = t('All places');
-    legend = t('%lld of %lld countries · %@ of the world', counts.countries, world.countryCount, `${share}%`);
-  }
-  const regionsDone = markable.filter((r) => visited.has(r.id)).length;
-  return html`
-    <div class="dock-stack">
-      ${milestone && html`<${MilestoneBanner} milestone=${milestone} onDismiss=${onDismissMilestone} onOpen=${onMilestone} />`}
-      ${banner && html`<div class="banner glass" role="status" aria-live="polite">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
-        <span>${banner.text}</span>
-        ${banner.undo && html`<button class="link" onClick=${() => { banner.undo(); onDismissBanner(); }}>${t('Undo')}</button>`}
-        <button class="x" onClick=${onDismissBanner} aria-label=${t('Dismiss visit update')}>×</button>
-      </div>`}
-      <section class="panel glass" ref=${ref_} aria-live="polite">
-      <div class="title-row">
-        <button class="crumb" onClick=${onWorld}><${Legend} color=${area.kind === 'world' && !row ? 'var(--ink)' : 'var(--sage)'}>${t('World')}<//></button>
-        <span class="slash" aria-hidden="true">/</span>
-        ${regionRow && html`<button class="crumb" onClick=${onCountry}><${Legend} color="var(--sage)">${name(row.id)}<//></button>
-          <span class="slash" aria-hidden="true">/</span>`}
-        <button class="place-title" onClick=${regionRow ? onRegions : onChoose} aria-label=${t('Choose destination')}>
-          <span>${title}</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
-        </button>
-        ${row && !regionRow && markable.length > 0 && html`<span class="spacer"></span>
-          <button class="chip" onClick=${onRegions}><${Legend} color="var(--paper)">${kindWord(world.regions.kinds[row.id])}<//>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>`}
-      </div>
-      <${Legend} class="status">${legend}<//>
-      ${row ? html`
-        <div class="actions">
-          ${regionRow && regionRow.markable === false ? null : isVisited ? html`
-            <button class="outline" onClick=${() => onDate(target)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4m6-4v4"/></svg>
-              ${date ? formatDate(date) : t('Add date')}
-            </button>
-            <button class="outline round" onClick=${() => onInfo(target)} aria-label=${t('About %@', title)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
-            <span class="spacer"></span>
-            <button class="quiet" onClick=${() => onUnmark(target)}>${t('Unmark')}</button>
-          ` : html`
-            <button class="ink" onClick=${() => onMark(target)}>${t('Mark as visited')}</button>
-            <button class="outline round" onClick=${() => onInfo(target)} aria-label=${t('About %@', title)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
-            ${!regionRow && html`<button class=${'outline round' + (isWanted ? ' on' : '')} onClick=${() => onWant(row.id)} aria-label=${t('Want to go')} aria-pressed=${isWanted}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>
-            </button>`}
-          `}
-        </div>
-        ${!regionRow && markable.length > 0 && html`<button class="regions-row" onClick=${onRegions}>
-          <${Legend}>${kindWord(world.regions.kinds[row.id])}<//>
-          <span class="bar"><i style=${{ width: regionsDone / markable.length * 100 + '%' }}></i></span>
-          <span class="num">${t('%lld of %lld', regionsDone, markable.length)}</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>
-        </button>`}` : html`
-        <div class="tiles" role="list">
-          ${(area.kind === 'group' ? [area.id] : GROUPS).map((g) => {
-            const ids = world.byGroup[g].filter((id) => world.rows.get(id).kind === 'country');
-            const done = ids.filter((id) => visited.has(id)).length;
-            return html`<button class="tile" role="listitem" onClick=${() => onGroup(g)}>
-              <span class="tile-name">${groupTitle(g)}</span>
-              <span class="tile-foot"><span class="bar"><i style=${{ width: done / ids.length * 100 + '%' }}></i></span><span class="num">${done}/${ids.length}</span></span>
-            </button>`;
-          })}
-        </div>`}
-      </section>
     </div>`;
 }
 
@@ -428,11 +323,6 @@ function RegionSheet({ world, country, name, regionName, visited, wholeCountries
     </div>
   <//>`;
 }
-
-const formatDate = (d) => {
-  const [y, m] = d.split('-').map(Number);
-  return m ? new Intl.DateTimeFormat(language(), { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1)) : String(y);
-};
 
 // ---- sheets ----------------------------------------------------------------------------------
 function Sheet({ title, onClose, children, class: cls = '' }) {
@@ -662,7 +552,7 @@ const GOOGLE_MARK = html`<svg class="mark" viewBox="0 0 18 18" aria-hidden="true
 // Strings the app doesn't have; translated here (WEB_STRINGS) and looked up by key.
 import { WEB_STRINGS } from './web-strings.js';
 import { CollectionSheet } from './collection.js';
-import { MilestonesSheet, MilestoneBanner, newlyCollected } from './milestones.js';
+import { MilestonesSheet, newlyCollected } from './milestones.js';
 import { PassportSheet } from './passport.js';
 import { FriendsSheet, openInviteFromURL, addFriend, friendID } from './friends.js';
 import { PlaceSheet, PrintSheet } from './placeinfo.js';

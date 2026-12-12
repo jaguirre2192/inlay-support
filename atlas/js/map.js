@@ -1,5 +1,6 @@
 // The map element: renderer + label layer + camera + gestures + hit testing.
 
+import { cameraFlight } from './camera-flight.js';
 import { AtlasRenderer } from './renderer.js';
 import { contains, boundsOf, readRegions } from './inlr.js';
 
@@ -114,24 +115,24 @@ export class AtlasMap {
   frame(rect, animated = true) { this.go(this.viewFor(rect), animated); }
 
   go(target, animated = true) {
+    this.stopGlide?.();
     // Take the shortest way round the seam.
     const W = this.world.frame[2];
     while (target.x - this.view.x > W / 2) target.x -= W;
     while (this.view.x - target.x > W / 2) target.x += W;
     if (!animated || reduceMotion.matches) { this.anim = null; this.view = { ...target }; this.apply(); return; }
-    const from = { ...this.view }, start = performance.now(), duration = 650;
-    // Zoom out and in along the way, on a log scale, so long flights don't blur past.
-    const fromLog = Math.log(from.scale), toLog = Math.log(target.scale);
-    const dist = Math.hypot(target.x - from.x, target.y - from.y) * Math.min(from.scale, target.scale);
-    const dip = Math.min(1.2, dist / Math.max(this.size[0], this.size[1]) * 0.6);
-    this.anim = (now) => {
-      const t = Math.min(1, (now - start) / duration), e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-      const log = fromLog + (toLog - fromLog) * e - dip * Math.sin(Math.PI * e);
-      this.view = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, scale: Math.exp(log) };
+    const from = { ...this.view }, start = performance.now();
+    const flight = cameraFlight(from, target, Math.max(...this.size));
+    // A superseded callback must never step the replacement flight.
+    const step = (now) => {
+      if (this.anim !== step) return;
+      const t = reduceMotion.matches ? 1 : Math.max(0, (now - start) / flight.duration);
+      this.view = t >= 1 ? { ...target } : flight.at(t);
       this.apply();
-      return t < 1;
+      if (t < 1) requestAnimationFrame(step);
+      else this.anim = null;
     };
-    const step = (now) => { if (this.anim && this.anim(now)) requestAnimationFrame(step); else this.anim = null; };
+    this.anim = step;
     requestAnimationFrame(step);
   }
 
@@ -220,6 +221,7 @@ export class AtlasMap {
     const el = this.labels.parentElement;
     const pointers = new Map();
     let last = null, moved = 0, pinch = null, velocity = [0, 0], lastTime = 0, glide = null, wheelBeyond = null, wheelTimer = 0;
+    this.stopGlide = () => { glide = null; };
     el.addEventListener('pointerdown', (e) => {
       if (e.target !== this.labels && e.target !== this.canvas) return;
       el.setPointerCapture(e.pointerId);
@@ -281,13 +283,15 @@ export class AtlasMap {
           this.view.x -= vx * dt / this.view.scale; this.view.y -= vy * dt / this.view.scale; this.apply();
           return Math.hypot(vx, vy) > 0.01;
         };
-        const step = (now) => { if (glide && glide(now)) requestAnimationFrame(step); };
+        const current = glide;
+        const step = (now) => { if (glide === current && glide(now)) requestAnimationFrame(step); };
         requestAnimationFrame(step);
       }
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
     el.addEventListener('wheel', (e) => {
+      glide = this.anim = null;
       e.preventDefault();
       if (e.ctrlKey && e.deltaY > 0 && this.view.scale <= this.minScale * 1.001 && this.options.onBeyond) {
         wheelBeyond = (wheelBeyond ?? 1) * Math.exp(-e.deltaY * 0.012);
