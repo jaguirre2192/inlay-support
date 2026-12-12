@@ -20,7 +20,7 @@ function mainland(rings) {
     if (Math.abs(a) > bestArea) { bestArea = Math.abs(a); best = { ring, centre: [cx / (3 * a), cy / (3 * a)] }; }
   }
   if (!best) return { bounds: [0, 0, 0, 0], centre: [0, 0] };
-  return { bounds: boundsOf([best.ring]), centre: best.centre };
+  return { bounds: boundsOf([best.ring]), centre: best.centre, ring: best.ring };
 }
 
 export class AtlasMap {
@@ -77,7 +77,29 @@ export class AtlasMap {
                         region: this.state.region ?? null, wholeCountries: !!this.state.wholeCountries });
   }
 
-  stamp(id, lift) { if (!reduceMotion.matches) this.renderer.stamp(id, lift); else this.renderer.requestDraw(); }
+  stamp(id, lift, focus = false) {
+    return this.renderer.stamp(id, lift, centre => {
+      // A quiet push towards the first drop, then back to the exact framing.
+      // Never compete with a flight, a gesture or a different selection.
+      if (!focus || this.anim || this.state.selected !== id || this.dragging) return;
+      const from = { ...this.view }, start = performance.now();
+      const [x, y] = centre;
+      if (Math.abs(x - from.x) * from.scale > this.size[0] / 2 ||
+          Math.abs(y - from.y) * from.scale > this.size[1] / 2) return;
+      this.stopGlide?.();
+      const step = now => {
+        if (this.anim !== step) return;
+        const t = reduceMotion.matches ? 1 : Math.min(1, Math.max(0, (now - start) / 1450));
+        const k = 1 + 0.043 * Math.sin(Math.PI * t) ** 2;
+        this.view = t === 1 ? from : { x: x + (from.x - x) / k, y: y + (from.y - y) / k, scale: from.scale * k };
+        this.apply();
+        if (t < 1) requestAnimationFrame(step);
+        else this.anim = null;
+      };
+      this.anim = step;
+      requestAnimationFrame(step);
+    });
+  }
 
   // ---- camera ---------------------------------------------------------------------------------
   /** The band of the window the map frames places in: clear of the title and the panel. */
@@ -226,6 +248,7 @@ export class AtlasMap {
       if (e.target !== this.labels && e.target !== this.canvas) return;
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      this.dragging = true;
       this.anim = null; glide = null;
       moved = 0; last = [e.clientX, e.clientY]; velocity = [0, 0]; lastTime = performance.now();
       if (pointers.size === 2) {
@@ -262,6 +285,7 @@ export class AtlasMap {
     const end = (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.delete(e.pointerId);
+      this.dragging = pointers.size > 0;
       if (pinch?.beyond) this.options.onBeyond?.(null, true);
       if (pointers.size === 1) { last = [...pointers.values()][0]; pinch = null; return; }
       if (pointers.size > 0) return;
@@ -349,6 +373,13 @@ export class AtlasMap {
         for (const [name, x, y] of p.row.labels) {
           const [sx, sy] = toScreen(x, y, shift);
           if (sx < -40 || sx > w + 40 || sy < -20 || sy > h + 20) continue;
+          const ink = this.renderer.state.reveals.get(p.row.id);
+          if (ink) {
+            const d = Math.hypot(x - ink.centre[0], y - ink.centre[1]) / ink.radius;
+            const arrival = Math.min(0.76, 0.23 + d * 0.55);
+            if (ink.progress <= arrival) continue;
+            ctx.globalAlpha = Math.min(1, (ink.progress - arrival) / 0.18);
+          } else ctx.globalAlpha = 1;
           const text = this.options.cityLabel?.(name) ?? name;
           ctx.font = '500 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif';
           const tw = ctx.measureText(text).width + 14, box = [sx - tw / 2, sy - 10, sx + tw / 2, sy + 10];
@@ -361,6 +392,7 @@ export class AtlasMap {
         }
       }
     }
+    ctx.globalAlpha = 1;
     // Country names on paper.
     ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif';
     ctx.letterSpacing = this.options.tracking?.() ?? '1.6px';

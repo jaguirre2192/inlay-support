@@ -107,8 +107,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .num { font: 600 13px var(--rounded); font-variant-numeric: tabular-nums; color: var(--pencil); }
 
 .banner { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 22px; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
-.banner svg { color: var(--sage); width: 18px; height: 18px; flex: none; }
-.banner span { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; }
+.visit-note svg { color: var(--sage); width: 18px; height: 18px; flex: none; }
+.visit-note span { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; }
 .link { color: var(--sage); font-weight: 600; font-size: 15px; padding: 8px 4px; }
 .x { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--pencil); font-size: 20px; line-height: 1; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -289,4 +289,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
   .place-title span, .panel > .actions, .panel > .tiles, .regions-row { animation: arrive .36s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
+}
+
+/* Regions already have a separate full-width action below the visit tools. */
+@media (max-width: 359px) {
+  .panel .title-row .chip { display: none; }
+  .panel .actions { gap: 5px; }
+  .panel .actions > :is(.outline:not(.round), .ink) { padding-inline: 10px; gap: 5px; font-size: 14px; }
+  .panel .quiet { padding-inline: 2px; font-size: 14px; }
 }

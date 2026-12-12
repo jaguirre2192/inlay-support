@@ -3,6 +3,7 @@
 // by each plate's own clip), hairline borders, a stamp reveal in the fragment shader, and
 // three copies of the world side by side so panning wraps round the Pacific seam.
 
+import { inkShader, motion, visitInk } from './visit-ink.js';
 import { boundsOf } from './inlr.js';
 
 export const PALETTE = {
@@ -20,23 +21,12 @@ const SOLID_FS = `#version 300 es
 precision mediump float; uniform vec4 color; out vec4 o; void main(){ o=vec4(color.rgb*color.a,color.a); }`;
 
 // Art: a quad over the plate frame, sampling the crop. The reveal spreads from `centre` as a
-// soft, slightly wavering disc (radius in map units); `opacity` lifts it off when unmarking.
+// paper-anchored wash. See visit-ink.js.
 const ART_VS = `#version 300 es
 in vec2 p; uniform vec3 view; uniform vec2 size; uniform float shift; uniform vec4 frame; uniform vec4 crop;
 out vec2 uv; out vec2 world;
 void main(){ vec2 w=frame.xy+p*frame.zw; world=w; uv=crop.xy+p*crop.zw;
   vec2 s=(w+vec2(shift,0.)-view.xy)*view.z; gl_Position=vec4(s.x*2./size.x,-s.y*2./size.y,0.,1.); }`;
-const ART_FS = `#version 300 es
-precision highp float; in vec2 uv; in vec2 world; uniform sampler2D art; uniform float opacity;
-uniform vec3 reveal; uniform float edge; out vec4 o;
-float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-void main(){ vec4 c=texture(art,uv);
-  float a=opacity;
-  if(reveal.z>0.){ vec2 d=world-reveal.xy; float ang=atan(d.y,d.x);
-    float wobble=1.+.06*sin(ang*7.+reveal.z*.01)+.04*sin(ang*13.-reveal.z*.02);
-    float r=length(d)/wobble; a*=1.-smoothstep(reveal.z-edge,reveal.z,r); }
-  o=vec4(c.rgb*c.a*a,c.a*a); }`;
-
 function compile(gl, vs, fs) {
   const program = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -83,13 +73,13 @@ class GeometryBank {
 /** Decoded art on the GPU, least recently used first out. */
 class Textures {
   constructor(gl, onReady, limit = 160) {
-    this.gl = gl; this.onReady = onReady; this.limit = limit; this.map = new Map(); this.loading = new Set();
+    this.gl = gl; this.onReady = onReady; this.limit = limit; this.map = new Map(); this.retryAfter = new Map(); this.loading = new Set();
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   }
   get(url) {
     const t = this.map.get(url);
     if (t) { this.map.delete(url); this.map.set(url, t); return t; }
-    if (!this.loading.has(url)) this.load(url);
+    if (!this.loading.has(url) && (this.retryAfter.get(url) ?? 0) <= performance.now()) this.load(url);
     return null;
   }
   async load(url) {
@@ -112,6 +102,7 @@ class Textures {
       while (this.map.size > this.limit) { const [k, v] = this.map.entries().next().value; gl.deleteTexture(v.tex); this.map.delete(k); }
       this.onReady();
     } catch (e) {
+      this.retryAfter.set(url, performance.now() + 5000);
       console.warn('Art unavailable', url, e);
     } finally { this.loading.delete(url); }
   }
@@ -128,7 +119,7 @@ export class AtlasRenderer {
     if (!gl) throw new Error('WebGL2 unavailable');
     this.gl = gl; this.canvas = canvas; this.world = world; this.artURL = artURL;
     this.solid = compile(gl, SOLID_VS, SOLID_FS);
-    this.artProgram = compile(gl, ART_VS, ART_FS);
+    this.artProgram = compile(gl, ART_VS, inkShader);
     this.bank = new GeometryBank(gl);
     this.textures = new Textures(gl, () => this.requestDraw());
     this.quad = gl.createBuffer();
@@ -195,13 +186,19 @@ export class AtlasRenderer {
   }
   setView(view) { this.view = view; this.requestDraw(); }
 
-  /** Starts the stamp (or lift) for a place: the art spreads from its centre over `duration`. */
-  stamp(id, lift = false, duration = 900) {
-    const place = this.world.places.get(id); if (!place) return;
-    const [x, y, w, h] = place.entry.bounds;
-    this.state.reveals.set(id, { start: performance.now(), duration: lift ? 420 : duration, lift,
-                                 centre: [x + w / 2, y + h / 2], radius: Math.hypot(w, h) / 2 * 1.08 });
+  stamp(id, lift, onStart) {
+    const place = this.world.places.get(id);
+    const reveals = this.state.reveals;
+    const previous = reveals.get(id);
+    previous?.complete();
+    reveals.delete(id);
     this.requestDraw();
+    if (!place || motion.matches) return;
+    const urls = place.plates.map(plate => this.artURL(plate.image));
+    if (!lift) urls.forEach(url => this.textures.get(url));
+    const ink = visitInk(place, lift, previous, () => urls.every(url => this.textures.map.has(url)), onStart, () => this.requestDraw());
+    reveals.set(id, ink);
+    return ink.settled;
   }
 
   requestDraw() {
@@ -298,7 +295,12 @@ export class AtlasRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
     const now = performance.now();
+    // Advance once, even when a place is offscreen or wraps across the seam.
     let animating = false;
+    for (const [id, ink] of s.reveals) {
+      if (ink.advance(now)) s.reveals.delete(id);
+      else if (!ink.waiting) animating = true;
+    }
 
     for (const shift of this.visibleShifts()) {
       this.useSolid(shift);
@@ -314,16 +316,10 @@ export class AtlasRenderer {
         const reveal = s.reveals.get(id);
         const showing = s.visited.has(id) || (reveal && reveal.lift);
         if (!showing || !this.onScreen(p.entry.bounds, shift)) continue;
-        let t = 1, opacity = 1, radius = 0;
-        if (reveal) {
-          t = Math.min(1, (now - reveal.start) / reveal.duration);
-          if (t >= 1) { s.reveals.delete(id); if (reveal.lift) continue; }
-          else animating = true;
-          const ease = 1 - (1 - t) ** 3;
-          if (reveal.lift) opacity = 1 - t; else radius = reveal.radius * ease;
-        }
-        this.drawPlace(p, shift, pal, opacity, reveal && !reveal.lift && t < 1 ? [...reveal.centre, Math.max(radius, 0.0001)] : null, reveal?.radius);
-        inked.push([p, reveal && !reveal.lift ? t : 1]);
+        const t = reveal?.progress ?? 1;
+        if (!t) continue;
+        this.drawPlace(p, shift, pal, t, reveal ? [...reveal.centre, t] : null, reveal?.radius);
+        inked.push([p, t]);
       }
       // Borders: land edge once, then each place.
       this.useSolid(shift);
@@ -350,13 +346,13 @@ export class AtlasRenderer {
     this.useSolid(shift);
     // Paper under the art, faded in with the stamp so the reveal reads as ink on paper.
     this.stencilFill(p.entry, 0x80);
-    this.coverRect(p.entry.bounds, rgb(pal.visitedPaper, opacity * (reveal ? 0.5 + 0.5 * Math.min(1, reveal[2] / (radius || 1)) : 1)), 0x80, 0x80, false);
+    this.coverRect(p.entry.bounds, rgb(pal.visitedPaper, opacity * opacity), 0x80, 0x80, false);
     for (const plate of p.plates) {
       const tex = this.textures.get(this.artURL(plate.image));
       if (!tex) continue;
       const ownClip = plate.entry !== p.entry;
       if (ownClip) { this.useSolid(shift); this.stencilFill(plate.entry, 0x40); }
-      this.art(plate, tex, shift, opacity, ownClip ? 0xC0 : 0x80, reveal, radius);
+      this.art(plate, tex, shift, 1, ownClip ? 0xC0 : 0x80, reveal, radius);
       if (ownClip) { this.useSolid(shift); this.coverRect(plate.entry.bounds, [0, 0, 0, 0], 0x40, 0x40, true); }
     }
     if (!reveal && opacity === 1) this.drawRegional(p, shift, pal);
@@ -372,11 +368,11 @@ export class AtlasRenderer {
     gl.uniform3f(u.view, v.x, v.y, v.scale); gl.uniform2f(u.size, w, h); gl.uniform1f(u.shift, shift);
     gl.uniform4fv(u.frame, plate.frame);
     gl.uniform4fv(u.crop, plate.crop);
-    const fade = Math.min(1, (performance.now() - tex.born) / 350);
+    const fade = reveal || motion.matches ? 1 : Math.min(1, (performance.now() - tex.born) / 350);
     if (fade < 1) this.requestDraw();
     gl.uniform1f(u.opacity, alpha * fade);
-    gl.uniform3fv(u.reveal, reveal ?? [0, 0, 0]);
-    gl.uniform1f(u.edge, (radius || 1) * 0.12);
+    gl.uniform3fv(u.reveal, reveal ?? [0, 0, -1]);
+    gl.uniform1f(u.radius, radius || 1);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.tex); gl.uniform1i(u.art, 0);
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, ref, ref); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);

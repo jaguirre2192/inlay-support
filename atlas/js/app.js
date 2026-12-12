@@ -94,7 +94,8 @@ function App({ world, initial }) {
       insets: () => {
         const p = panel.current?.getBoundingClientRect(), tp = top.current?.getBoundingClientRect(), host = mapHost.current.getBoundingClientRect();
         const wide = host.width >= 600 && host.width > host.height;
-        return { top: (tp?.bottom ?? 60) - host.top + 8, bottom: wide ? 16 : host.bottom - (p?.top ?? host.bottom) + 12,
+        const notice = selectedRef.current && host.width < 360 && !wide ? 68 : 0;
+        return { top: (tp?.bottom ?? 60) - host.top + 8, bottom: wide ? 16 : host.bottom - (p?.top ?? host.bottom) + 12 + notice,
                  left: wide ? (p?.right ?? 0) - host.left + 16 : 0, right: 0 };
       },
     });
@@ -147,9 +148,9 @@ function App({ world, initial }) {
     const before = atlas, row = world.regions.rows.get(id), parent = row?.countryID;
     const parentNew = parent && !atlas.visits[parent];
     update((a) => { a.visits[id] = a.visits[id] ?? {}; if (parent) a.visits[parent] = a.visits[parent] ?? {}; return a; });
-    if (!row || parentNew) map.current.stamp(parent ?? id);
+    const ink = !row || parentNew ? map.current.stamp(parent ?? id, false, !sheet && !globe && !row) : null;
     const label = row ? regionName(id) : name(id);
-    setBanner({ text: parentNew ? t('%@ and %@ added to your atlas', label, name(parent)) : t('%@ added to your atlas', label),
+    setBanner({ visit: Symbol(id), ink, text: parentNew ? t('%@ and %@ added to your atlas', label, name(parent)) : t('%@ added to your atlas', label),
                 undo: () => { setAtlas(before); store.save(before); if (!row || parentNew) map.current.stamp(parent ?? id, true); } });
   };
   const unmark = (id) => {
@@ -169,7 +170,15 @@ function App({ world, initial }) {
   useEffect(() => {
     const got = newlyCollected(world, previous.current, atlas);
     previous.current = atlas;
-    if (got?.length) setMilestone(got.at(-1));
+    // An undone visit must not leave a queued (or already visible) seal.
+    setMilestone(current => current && milestones(world, atlas).some(m => m.id === current.id && m.collected) ? current : null);
+    if (!got.length) return;
+    const earned = got.at(-1);
+    let cancelled = false;
+    const present = () => { if (!cancelled) setMilestone({ ...earned, notice: banner?.visit }); };
+    if (banner?.ink) banner.ink.then(present);
+    else present();
+    return () => { cancelled = true; };
   }, [atlas]);
   // An invitation link (/atlas/#INLAY2-…) opens straight into the comparison; the code
   // leaves the address bar so it stays out of history.
@@ -552,7 +561,7 @@ const GOOGLE_MARK = html`<svg class="mark" viewBox="0 0 18 18" aria-hidden="true
 // Strings the app doesn't have; translated here (WEB_STRINGS) and looked up by key.
 import { WEB_STRINGS } from './web-strings.js';
 import { CollectionSheet } from './collection.js';
-import { MilestonesSheet, newlyCollected } from './milestones.js';
+import { MilestonesSheet, milestones, newlyCollected } from './milestones.js';
 import { PassportSheet } from './passport.js';
 import { FriendsSheet, openInviteFromURL, addFriend, friendID } from './friends.js';
 import { PlaceSheet, PrintSheet } from './placeinfo.js';

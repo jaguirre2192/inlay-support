@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { language, t, tracking, upper } from './i18n.js';
-import { MilestoneBanner } from './milestones.js';
+import { MilestoneBanner, Seal } from './milestones.js';
 import { Continent } from './continent.js';
 
 const html = htm.bind(h);
@@ -54,15 +54,25 @@ export function Panel({ ref_, world, atlas, area, selected, region, name, region
     title = t('All places');
     legend = t('%lld of %lld countries · %@ of the world', counts.countries, world.countryCount, `${share}%`);
   }
+  const earned = milestone?.notice && (!banner || milestone.notice === banner.visit);
   const regionsDone = markable.filter((r) => visited.has(r.id)).length;
   return html`
     <div class="dock-stack">
-      ${milestone && html`<${MilestoneBanner} milestone=${milestone} onDismiss=${onDismissMilestone} onOpen=${onMilestone} />`}
-      ${banner && html`<div class="banner glass" role="status" aria-live="polite">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
-        <span>${banner.text}</span>
-        ${banner.undo && html`<button class="link" onClick=${() => { banner.undo(); onDismissBanner(); }}>${t('Undo')}</button>`}
-        <button class="x" onClick=${onDismissBanner} aria-label=${t('Dismiss visit update')}>×</button>
+      ${milestone && !earned && html`<${MilestoneBanner} milestone=${milestone} onDismiss=${onDismissMilestone} onOpen=${onMilestone} />`}
+      ${(banner || earned) && html`<div class="banner glass" role="status" aria-live="polite">
+        ${earned ? html`
+          <button class="visit-seal" onClick=${onMilestone}>
+            <${Seal} symbol=${milestone.symbol} size=${40} done=${1} total=${1} still />
+            <span class="visit-words"><${Legend} color="var(--sage)">${t('Milestone collected')}<//>
+              <b>${milestone.title}</b></span>
+          </button>` : html`
+          <div class="visit-note">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+            <span>${banner.text}</span>
+          </div>`}
+        ${banner?.undo && html`<button class="link" onClick=${() => { banner.undo(); onDismissBanner(); }}>${t('Undo')}</button>`}
+        <button class="x" onClick=${() => { if (earned) onDismissMilestone(); onDismissBanner(); }}
+          aria-label=${earned ? t('Dismiss milestone') : t('Dismiss visit update')}>×</button>
       </div>`}
       <section class="panel glass" ref=${ref_} aria-live="polite">
       <div class="title-row">

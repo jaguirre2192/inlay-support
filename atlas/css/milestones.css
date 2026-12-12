@@ -81,3 +81,23 @@
 .ms-banner-words b { font: 700 15px/1.25 var(--display); }
 @keyframes ms-drop { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes ms-ink { from { transform: scale(0.2); } }
+
+/* One stable row for the visit, the earned seal and the Undo action. */
+.visit-seal, .visit-note {
+  display: flex; align-items: center; flex: 1; min-width: 0; min-height: 44px; gap: 10px;
+  background: none; border: 0; padding: 0; text-align: start; overflow-wrap: anywhere;
+}
+.visit-note svg { flex: none; }
+.visit-words { display: grid; gap: 3px; min-width: 0; }
+.visit-words b { font: 700 16px/1.15 var(--display); }
+.visit-words .legend { font-size: 10px; }
+.banner .link, .banner .x { flex: none; min-height: 44px; }
+@media (prefers-reduced-motion: no-preference) {
+  .visit-seal .ms-seal { animation: seal-press .58s cubic-bezier(.2,.8,.2,1) both; }
+  .visit-seal .visit-words { animation: rise .38s .08s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes seal-press {
+    from { opacity: 0; transform: rotate(-16deg) scale(1.32); }
+    44% { opacity: 1; transform: rotate(-4deg) scale(.93); }
+    to { transform: none; }
+  }
+}
