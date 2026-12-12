@@ -1,0 +1,100 @@
+.journey {
+  background: radial-gradient(ellipse at 30% 10%,#fffaf0,transparent 60%),#e7e4d6;
+  color:var(--ink);
+  overflow:clip;
+  scroll-margin-top:-90px;
+}
+.journey-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1.1fr) minmax(365px,1fr);
+  grid-template-areas:"art story";
+  gap:6vw;
+  align-items:center;
+  padding-block:clamp(64px,7vw,108px);
+}
+.journey-story { grid-area:story }
+.journey-story h2 { font-size:clamp(55px,6.2vw,96px); margin-bottom:24px }
+.journey-story p { max-width:38ch; color:var(--muted); line-height:1.7; text-wrap:pretty }
+.chapters { display:flex; gap:clamp(14px,2vw,32px); margin-block:30px 16px; flex-wrap:wrap }
+.chapters button,.page-turn button {
+  min-height:46px; border:0; background:none; color:var(--muted); padding:0;
+}
+.chapters button { position:relative; font-size:clamp(14px,1.2vw,17px) }
+.chapters button::after {
+  position:absolute; inset:auto 0 0; height:2px; content:""; background:currentColor;
+  transform:scaleX(0); transform-origin:left; transition:transform .35s var(--ease);
+}
+.chapters button[aria-pressed=true] { color:var(--ink); font-weight:600 }
+.chapters button[aria-pressed=true]::after,.chapters button:hover::after { transform:scaleX(1) }
+.journey-story .chapter-caption { font:italic 23px/1.35 Instrument,serif; min-height:4.1em; max-width:32ch }
+.journey-art {
+  grid-area:art; width:min(100%,440px); justify-self:center;
+  --leaf:min(34vw,390px);
+  --height:calc(var(--leaf) * 1.25);
+}
+.journey-art>div { display:grid; justify-items:center; align-items:center; grid-template-rows:var(--height) 48px; gap:32px; animation:unveil .48s var(--ease) }
+@keyframes unveil { from { opacity:0; transform:translateY(8px) } }
+.leaves,.certificate { width:var(--leaf); height:var(--height); position:relative; isolation:isolate }
+.leaves { perspective:1100px; touch-action:pan-y pinch-zoom; cursor:grab; user-select:none }
+.leaves::before,.leaves::after,.leaves img,.certificate,#reel video {
+  box-shadow:0 1px 2px #30211030,0 7px 12px #30211014,0 24px 40px -14px #34291542;
+  background:#fcfaf2;
+}
+.leaves::before,.leaves::after,.leaves img { position:absolute; inset:0; width:100%; height:100% }
+.leaves::before,.leaves::after { content:""; z-index:-1; transform:rotate(-6deg); background:#f7f4e9 }
+.leaves::after { transform:rotate(3.5deg) }
+.leaves img { backface-visibility:hidden; pointer-events:none; user-select:none }
+.page-turn { display:flex; align-items:center; gap:14px }
+.page-turn span { min-width:138px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums }
+.page-turn button { width:48px; display:grid; place-items:center; border:1px solid #22382e4d; border-radius:50%; color:var(--ink) }
+.page-turn button:hover { background:#fff8 }
+.certificate {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  outline:1px solid #cdcdbb; outline-offset:-14px;
+  background:radial-gradient(ellipse at top,#f3e7cb,transparent 55%),#fffcf4;
+}
+.certificate h3 { font:400 calc(var(--leaf)*.116)/1.2 Instrument,serif; margin:8% 0 5% }
+.certificate p { font-size:14px; margin-top:7%; color:var(--muted) }
+.seal {
+  display:grid; place-items:center; width:32%; aspect-ratio:1; border-radius:50%; color:#928566;
+  border:1px dashed currentColor; font:italic calc(var(--leaf)*.21)/1 Instrument,serif;
+}
+.collected .seal {
+  color:#fff4d8; background:#244e3d; outline:1px solid #d7c293; outline-offset:-7px;
+  border:2px solid #244e3d; box-shadow:0 4px 10px #16261e42; animation:press-seal .55s .12s both;
+}
+@keyframes press-seal {
+  0% { opacity:0; transform:scale(1.44) rotate(-18deg) }
+  60% { opacity:1; transform:scale(.94) rotate(-4deg) }
+  100% { transform:scale(1) rotate(-5deg) }
+}
+.flags { width:66%; display:flex; justify-content:space-between }
+.flags img { width:17%; aspect-ratio:4/3; object-fit:cover }
+.certificate:not(.collected) .flags img:last-child { opacity:.22; filter:grayscale(1) }
+#reel video { height:100%; width:auto; aspect-ratio:9/16 }
+#reel a { padding:12px; font-size:14px }
+@media(max-width:850px) {
+  .journey-layout { grid-template-columns:1fr; grid-template-areas:"story" "art"; gap:14px; padding-block:46px 36px }
+  .journey-story { width:min(100%,460px); justify-self:center }
+  .journey-story h2 { font-size:clamp(42px,10vw,58px); margin-bottom:14px }
+  .journey-story h2 br { display:none }
+  .journey-story p { font-size:15px }
+  .chapters { gap:0; justify-content:space-between; margin-block:10px 12px }
+  .chapters button { font-size:clamp(12px,3.6vw,16px) }
+  .journey-story .chapter-caption { font-size:20px; min-height:2.8em }
+  .journey-art { --leaf:min(72vw,340px,37svh) }
+  .journey-art>div { gap:22px }
+}
+/* Echo the final passport page inside the debossed border. */
+.certificate::before {
+  content:""; position:absolute; inset:15px 15px auto; height:39%; z-index:-1;
+  background:url(/assets/collection/journey/GR.jpg) center 18% / cover;
+  mask-image:linear-gradient(black 25%,transparent 100%);
+  opacity:.86;
+}
+.certificate { padding-top:calc(var(--leaf)*.17) }
+.certificate .seal { background-color:#fcf8ee }
+.certificate.collected .seal { background-color:#244e3d }
+@media(max-width:760px) {
+  .journey { scroll-margin-top:-30px }
+}

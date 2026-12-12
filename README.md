@@ -70,3 +70,7 @@ The preserved support/invitation identity uses self-hosted Newsreader under the 
 The opening uses the approved Your World print as its globe texture. Regenerate the poster, short silent film and store QR codes with `python3 tools/render-opening.py` from the root. See the script for dependencies. The gallery loads the video only when visible and skips it for reduced motion or data saving. The print studio example at `/print/?sample=1` keeps edits in memory and leaves saved designs alone.
 
 For the gallery regression test, serve this folder on 127.0.0.1 port 63054 with `python3 -m http.server 63054 --bind 127.0.0.1`. Run `node tools/test-gallery.mjs` with Playwright and WebKit installed. As in the print tests, INLAY_PLAYWRIGHT_MODULE can point to an external Playwright installation. The test uses an isolated browser context and a synthetic atlas.
+
+### Five places. One year.
+
+The homepage journey uses an isolated sample, with no account or browser storage. Edit the section in `tools/journey.inc` and run the collection generator. With the local server and WebKit setup above, run `node tools/test-journey.mjs` to check navigation, stamps and playback. To regenerate the five cards and silent film from the web atlas renderers, run `node tools/render-stories.mjs` with ffmpeg installed. The renderer uses invented dates and the site's own artwork, with no simulator photos.
