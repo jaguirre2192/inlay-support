@@ -63,16 +63,45 @@ def card(key, level=3, eager=False):
     return f'''<a class="edition-link" href="/editions/{key}/"><figure><div class="art-stage {'world-stage' if key == 'your-world' else 'portrait-stage' if key == 'country' else 'memory-stage'}">{framed(key, eager)}</div><figcaption><h{level}>{p['name']}</h{level}><p>{p['line']}</p><span class="edition-action">Explore the edition {ARROW}</span></figcaption></figure></a>'''
 
 def handoff():
-    return f'''<section class="process shell" id="make-a-proof"><div class="process-copy"><h2>Your atlas.<br>Your proof.</h2><p>Already have Inlay? Bring your places into the studio and make something personal.</p><p class="availability">Inlay is free on the <a href="{APP_STORE}">App Store</a>, <a href="{PLAY_STORE}">Google Play</a>, and in your browser at <a href="/atlas/">inlayatlas.com/atlas</a>.</p></div><ol class="process-list"><li><h3>Begin in Inlay</h3><p>Open the print option for your atlas, a friend’s shared atlas, or a comparison. Check the people and places, then continue to the print shop.</p></li><li><h3>Make it personal</h3><p>Choose Your World, Country or Memory in the studio. Edit the names and dedication, or add photographs from your device.</p></li><li><h3>Keep your composition</h3><p>Download a PNG proof or save your design to return to later. Physical printing and ordering will follow.</p></li></ol></section><div class="studio-invitation shell">{link('/print/', 'Open the print studio', 'button')}<p>Use a print link from Inlay or a saved design. Your atlas and selected photos stay in your browser.</p></div>'''
+    return f'''<section class="process shell" id="make-a-proof"><div class="process-copy"><h2>Your atlas.<br>Your proof.</h2><p>{link('/print/?sample=1','Try a sample atlas')}</p><p class="availability">Inlay is free on the <a href="{APP_STORE}">App Store</a>, <a href="{PLAY_STORE}">Google Play</a>, and in your browser at <a href="/atlas/">inlayatlas.com/atlas</a>.</p></div><ol class="process-list"><li><h3>Begin in Inlay</h3><p>Open the print option for your atlas, a friend’s shared atlas, or a comparison. Check the people and places, then continue to the print shop.</p></li><li><h3>Make it personal</h3><p>Choose Your World, Country or Memory in the studio. Edit the names and dedication, or add photographs from your device.</p></li><li><h3>Keep your composition</h3><p>Download a PNG proof or save your design to return to later. Physical printing and ordering will follow.</p></li></ol></section><div class="studio-invitation shell">{link('/print/', 'Open the print studio', 'button')}<p>Try the <a href="/print/?sample=1">sample atlas</a> or open your own print link. Your places and photos stay in your browser.</p></div>'''
 
 def app_showcase():
     # The native writer confirmed the old app captures must not be published.
     # Use approved, bundled atlas illustration until a fresh clean capture set is ready.
-    return f'''<section class="app-showcase" id="the-atlas" aria-labelledby="atlas-heading"><div class="app-showcase-inner"><div class="app-showcase-copy"><h2 id="atlas-heading">Your world begins<br>wherever you are.</h2><p>Mark where you’ve been and watch each place come to life in its own illustration. Find the moments you took there. Compare the places you share with friends. Open it here in your browser, or carry it on iPhone, iPad and Android.</p><p class="app-free">The atlas is free.<br><span>The memories are yours.</span></p><div class="atlas-actions">{link('/atlas/','Open the atlas in your browser','button light')}<div class="store-links"><a class="store-link" href="{APP_STORE}">App Store</a><span class="store-sep" aria-hidden="true">·</span><a class="store-link" href="{PLAY_STORE}">Google Play</a></div></div>{link('/#make-a-proof','From app to artwork')}</div><figure class="atlas-illustration"><picture><source srcset="{ART}approved-italy.webp" type="image/webp"><img src="/print/assets/art/approved-italy.png" width="1440" height="1728" alt="Italy’s illustrated atlas artwork: Alpine peaks, Florence, Rome, lemon groves and the Mediterranean islands." loading="lazy" decoding="async"></picture><figcaption>Italy, illustrated in Inlay.</figcaption></figure></div></section>'''
+    return f'''<section class="app-showcase" id="the-atlas" aria-labelledby="atlas-heading"><div class="app-showcase-inner"><div class="app-showcase-copy"><h2 id="atlas-heading">Your world begins<br>wherever you are.</h2><p>Mark where you’ve been and watch each place come to life in its own illustration. Turn the pages of your passport, collect milestones and revisit your year in travel. Compare the places you share with friends. Open it here in your browser, or carry it on iPhone, iPad and Android.</p><p class="app-free">The atlas is free.<br><span>The memories are yours.</span></p><div class="atlas-actions">{link('/atlas/','Open the atlas in your browser','button light')}<div class="store-links"><a class="store-link" href="{APP_STORE}">App Store</a><span class="store-sep" aria-hidden="true">·</span><a class="store-link" href="{PLAY_STORE}">Google Play</a></div></div>{link('/#make-a-proof','From app to artwork')}</div><figure class="atlas-illustration"><picture><source srcset="{ART}approved-italy.webp" type="image/webp"><img src="/print/assets/art/approved-italy.png" width="1440" height="1728" alt="Italy’s illustrated atlas artwork: Alpine peaks, Florence, Rome, lemon groves and the Mediterranean islands." loading="lazy" decoding="async"></picture><figcaption>Italy, illustrated in Inlay.</figcaption></figure></div></section>'''
 
 def home():
     return f'''{header(True)}<main id="main">
-<section class="hero" aria-labelledby="hero-title"><div class="hero-scene"><figure class="hero-print">{framed('your-world',True)}</figure></div><div class="hero-copy shell"><h1 id="hero-title">Everywhere,<br>kept close.</h1><div class="hero-invitation"><p>A free illustrated atlas for your travels.<br>Personal artwork for the places that stay with you.</p>{link('/atlas/','Open the atlas','button light')}{link('/editions/','Explore the editions','hero-app-link')}</div></div><p class="hero-credit">Your World · sample atlas &amp; dedication</p></section>
+<section class="hero" aria-labelledby="hero-title">
+<div class="opening shell">
+  <div class="invitation">
+    <h1 id="hero-title">Everywhere,<br>kept close.</h1>
+    <p>A free illustrated atlas for your travels.<br>Mark the places you’ve been and watch your world fill with art.</p>
+    {link('/atlas/','Open the atlas','button light')}
+    <div class="stores"><a href="{APP_STORE}" data-os="apple">App Store</a><a href="{PLAY_STORE}" data-os="android">Google Play</a>
+      <button type="button" class="scan" hidden aria-haspopup="dialog">Scan to download</button>
+    </div>
+  </div>
+  <div class="exhibit">
+    <div class="stage">
+      <video class="orb" aria-label="Illustrated globe with a sample of visited places" poster="{ART}orbit.webp" muted playsinline preload="none" data-src="{ART}orbit.mp4"></video>
+      <div class="paper-map" aria-hidden="true"><img src="{ART}products/world.webp" alt="Sample atlas showing illustrated destinations across six continents" width="1800" height="1200"></div>
+      <figure class="hero-print" aria-hidden="true">{framed('your-world')}</figure>
+    </div>
+    <div class="views" role="group" aria-label="Sample atlas views" hidden>
+      <button type="button" aria-pressed="true">Globe</button>
+      <button type="button" aria-pressed="false">Map</button>
+      <button type="button" aria-pressed="false">Framed print</button>
+    </div>
+  </div>
+</div>
+<dialog class="install" aria-label="Get Inlay on your phone">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <h2>Take Inlay with you.</h2><p>Scan with your phone’s camera to get the free app.</p>
+  <div><a href="{APP_STORE}"><img src="{ART}apple.png" width="164" height="164" alt="QR code for iPhone and iPad">App Store</a>
+  <a href="{PLAY_STORE}"><img src="{ART}android.png" width="164" height="164" alt="QR code for Android">Google Play</a></div>
+</dialog>
+</section>
 {app_showcase()}
 <section class="intro shell"><h2>A journey doesn’t end<br>when you come home.</h2><p>Some places become part of who you are. Inlay brings them into view through illustrated landscapes, chosen photographs and a map that tells your own story.</p></section>
 <section class="shell" aria-label="The three print editions"><article class="collection-feature"><a href="/editions/your-world/" class="edition-link" aria-label="Explore Your World"><div class="art-stage world-stage">{framed('your-world')}</div></a><div class="edition-copy"><h2>Your World</h2><p>{ED['your-world']['description']}</p>{link('/editions/your-world/','Explore Your World')}</div></article><div class="editions-duo">{card('country')}{card('memory')}</div></section>
@@ -103,8 +132,9 @@ HOME_JSONLD = '<script type="application/ld+json">{"@context":"https://schema.or
 
 def write(path,title,description,body,home=False,extra_head=''):
     url='https://inlayatlas.com'+path
+    opening = '<link rel="stylesheet" href="/opening.css"><script defer src="/opening.js"></script>' if home else ''
     doc=f'''<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="{'#263526' if home else '#f5f0e4'}"><meta name="description" content="{escape(description)}"><meta name="referrer" content="strict-origin-when-cross-origin"><title>{escape(title)}</title><link rel="canonical" href="{url}"><meta property="og:type" content="website"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(description)}"><meta property="og:url" content="{url}"><meta property="og:image" content="https://inlayatlas.com/friend/card.png"><meta property="og:image:alt" content="Inlay illustrated atlas"><meta name="twitter:card" content="summary_large_image">{extra_head}<link rel="icon" type="image/svg+xml" href="/assets/collection/favicon.svg"><link rel="preload" as="font" type="font/ttf" crossorigin href="/print/assets/fonts/Italiana-Regular.ttf"><link rel="stylesheet" href="/collection.css"><script src="/collection.js" defer></script></head><body>{body}</body></html>'''
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="{'#263526' if home else '#f5f0e4'}"><meta name="description" content="{escape(description)}"><meta name="referrer" content="strict-origin-when-cross-origin"><title>{escape(title)}</title><link rel="canonical" href="{url}"><meta property="og:type" content="website"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(description)}"><meta property="og:url" content="{url}"><meta property="og:image" content="https://inlayatlas.com/friend/card.png"><meta property="og:image:alt" content="Inlay illustrated atlas"><meta name="twitter:card" content="summary_large_image">{extra_head}<link rel="icon" type="image/svg+xml" href="/assets/collection/favicon.svg"><link rel="preload" as="font" type="font/ttf" crossorigin href="/print/assets/fonts/Italiana-Regular.ttf"><link rel="stylesheet" href="/collection.css"><script src="/collection.js" defer></script>{opening}</head><body>{body}</body></html>'''
     dest=ROOT/path.lstrip('/')/'index.html'
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(doc+'\n')

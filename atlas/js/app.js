@@ -1,6 +1,7 @@
 import { h, render } from 'preact';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import htm from 'htm';
+import { Flag } from './flag.js';
 import { readWorld, readLand } from './inlr.js';
 import { AtlasMap } from './map.js';
 import * as store from './store.js';
@@ -132,15 +133,16 @@ function App({ world, initial }) {
   }, [region]);
 
   const choose = (id) => {
-    setSheet(null);
+    setLaunching(false); setGlobe(false); setSheet(null);
     const row = world.regions.rows.get(id);
     if (row) { setSelected(row.countryID); setRegion(id); } else { setRegion(null); setSelected(id); }
   };
   const chooseRegion = (id) => { setSheet(null); setRegion(id); };
   const regionName = (id) => placeName(world.regions.rows.get(id)?.name ?? id);
-  const showGroup = (g) => { setGlobe(false); setSelected(null); setRegion(null); setArea({ kind: 'group', id: g }); map.current.frame(world.groups[g]); };
+  const showGroup = (g) => { setLaunching(false); setGlobe(false); setSelected(null); setRegion(null); setArea({ kind: 'group', id: g }); map.current.frame(world.groups[g]); };
   const showWorld = () => { setSelected(null); setRegion(null); setArea({ kind: 'world' }); map.current.frameWorld(); };
   const toggleGlobe = () => {
+    setLaunching(false);
     if (globe) { setGlobe(false); return; }
     if (selected || area.kind !== 'world') showWorld();
     setGlobe(true);
@@ -480,7 +482,7 @@ function SearchSheet({ world, name, regionName, visited, wanted, onChoose, onMar
           const isVisited = visited.has(r.id), label = name(r.id);
           return html`<div class="row-wrap">
             <button class="row-main" onClick=${() => onChoose(r.id)}>
-              <img class="flag" src=${`/print/assets/flags/${r.id.toLowerCase()}.svg`} alt="" loading="lazy" />
+              <${Flag} id=${r.id} />
               <span class="row-name">${label}${r.kind === 'territory' && html`<small>${t('Territory')}</small>`}</span>
               ${!isVisited && wanted.has(r.id) && html`<svg class="tick want" viewBox="0 0 24 24" aria-label=${t('Want to go')}><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>`}
             </button>
@@ -495,7 +497,7 @@ function SearchSheet({ world, name, regionName, visited, wanted, onChoose, onMar
           const isVisited = visited.has(r.id), label = regionName(r.id);
           return html`<div class="row-wrap">
             <button class="row-main" onClick=${() => onChoose(r.id)}>
-              <img class="flag" src=${`/print/assets/flags/${r.countryID.toLowerCase()}.svg`} alt="" loading="lazy" />
+              <${Flag} id=${r.countryID} />
               <span class="row-name">${label}<small>${name(r.countryID)}</small></span>
             </button>
             <${MarkToggle} checked=${isVisited} label=${isVisited ? `${t('Unmark')} ${label}` : `${t('Mark as visited')}: ${label}`}

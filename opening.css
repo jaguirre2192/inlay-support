@@ -1,0 +1,67 @@
+/* The gallery entrance shares the collection’s paper, type and wall. */
+.hero { min-height:0 }
+.hero::before { background:linear-gradient(100deg,#0a1914d9,transparent 88%),linear-gradient(0deg,#10261fda,transparent 68%,#0f1a1380) }
+.opening { position:relative; display:grid; grid-template-columns:43fr 57fr; align-items:center; min-height:min(100svh,980px); padding-block:112px 48px }
+.invitation { padding-right:20px }
+.invitation p { max-width:35ch; margin:26px 0 30px; color:var(--paper); text-wrap:pretty; font-size:clamp(16px,1.28vw,19px); line-height:1.55 }
+.opening .button { min-width:235px; justify-content:space-between }
+.opening :focus-visible { outline-color:var(--paper) }
+.opening button { border:0; padding:0; background:none; color:inherit; min-height:44px }
+.stores,.views { display:flex; align-items:center; gap:22px; font-size:14px }
+.stores { margin-top:12px; flex-wrap:wrap; row-gap:0 }
+.stores a { padding-block:12px; text-decoration-color:#f5f0e480 }
+.stores a:hover,.views button:hover { color:white }
+.scan { text-decoration:underline; text-underline-offset:5px; text-decoration-color:#f5f0e480 }
+.stage { position:relative; display:grid; place-items:center; height:clamp(340px,min(46vw,68svh),690px) }
+.orb,.paper-map,.opening .hero-print { grid-area:1/1; transition:opacity .55s ease,transform .85s var(--ease); min-width:0 }
+.orb { width:min(100%,clamp(340px,min(46vw,68svh),690px)); aspect-ratio:1; border-radius:50%; object-fit:cover; box-shadow:0 28px 50px #080f0b80,0 0 54px #f5daa022 }
+.opening .hero-print { width:100%; margin:0 }
+.paper-map { width:100%; aspect-ratio:2/1; overflow:hidden; box-shadow:0 20px 38px #080f0b66 }
+.paper-map img { width:100%; height:auto }
+.stage [aria-hidden=true] { opacity:0; transform:scale(.87); pointer-events:none; visibility:hidden; transition:opacity .4s, transform .6s, visibility 0s .45s }
+.views { justify-content:center; margin-top:20px; gap:26px; position:relative }
+.views[hidden] { display:none }
+.views button { color:#e5e2cd; text-shadow:0 1px 4px #10261f }
+.views [aria-pressed=true] { text-decoration:underline; text-underline-offset:7px; color:white }
+.install { width:min(480px,94vw); background:var(--paper); color:var(--ink); border:0; padding:50px 32px 36px; text-align:center }
+.install::backdrop { background:#0c1915cc; backdrop-filter:blur(7px) }
+.install h2 { font-size:36px }
+.install p { margin:14px auto 24px }
+.install form button { position:absolute; right:6px; top:4px; border:none; background:none; color:inherit; font-size:28px; width:44px; height:44px }
+.install div { display:flex; gap:18px; justify-content:center }
+.install img { width:100%; height:auto; max-width:164px; margin-bottom:10px }
+@media (min-width:761px) and (max-width:1100px) {
+  .opening h1 {font-size:6.4vw}
+  .stores {gap:14px}
+}
+@media (max-width:760px) {
+  .hero::before { background:linear-gradient(0deg,#10251ef5 5%,#12251ebd 48%,#101b1226 80%,#101b13a8) }
+  .opening { display:flex; flex-direction:column-reverse; align-items:stretch; justify-content:center; gap:14px; padding:84px 24px 22px; min-height:0 }
+  .stage { height:clamp(208px,min(72vw,36svh),360px) }
+  .orb { width:clamp(208px,min(72vw,36svh),360px) }
+  .paper-map,.opening .hero-print {max-width:min(100%,52svh)}
+  .views { margin-top:6px }
+  .invitation { padding:0 }
+  .invitation p { margin:16px 0 20px; font-size:15px }
+  .opening h1 { font-size:clamp(43px,13vw,60px) }
+  .stores { margin-top:6px }
+  .scan { display:none }
+  .stores .preferred { order:-1; font-weight:bold }
+}
+@media (max-width:760px) and (max-height:745px) {
+  .opening { padding-top:68px; gap:4px; padding-bottom:10px }
+  .orb { width:min(62vw,30svh) }
+  .stage { height:min(62vw,30svh) }
+  .paper-map,.opening .hero-print { max-width:min(100%,42svh) }
+  .invitation p { margin:10px 0 14px; line-height:1.4 }
+  .views,.stores { margin-top:0 }
+}
+@media (max-width:760px) and (max-height:600px) {
+  .opening h1 { font-size:40px }
+  .invitation p { font-size:14px }
+}
+/* Hold the presentation just long enough to see the whole frame, with native scrolling. */
+@media (min-width:950px) and (min-height:650px) and (prefers-reduced-motion:no-preference) {
+  .hero:has(.views:not([hidden])) { overflow:clip; min-height:142svh; background-position:center top; background-size:cover }
+  .opening { position:sticky; top:0; min-height:100svh }
+}

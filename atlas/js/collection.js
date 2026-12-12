@@ -4,6 +4,7 @@
 import { h } from 'preact';
 import { useState, useMemo, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
+import { Flag } from './flag.js';
 import { t, language, upper, tracking } from './i18n.js';
 import { isoSeconds } from './store.js';
 import { paintPlaces, frameOf } from './placeart.js';
@@ -74,7 +75,7 @@ function VisitedTab({ world, name, visited, wanted, onChoose }) {
       const list = world.byGroup[g].filter((id) => visited.has(id)).sort((a, b) => name(a).localeCompare(name(b), language()));
       return list.length > 0 && html`<section><${Legend}>${t(GROUP_TITLE[g])}<//>
         ${list.map((id) => html`<button class="row" onClick=${() => onChoose(id)}>
-          <img class="flag" src=${`/print/assets/flags/${id.toLowerCase()}.svg`} alt="" loading="lazy" />
+          <${Flag} id=${id} />
           <span class="row-name">${name(id)}</span></button>`)}</section>`;
     })}
     ${visited.size === 0 && html`<p class="empty">${t('Every place you mark as visited gets its own page here, stamped on the day you mark it.')}</p>`}`;

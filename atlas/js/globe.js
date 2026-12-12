@@ -13,7 +13,7 @@
 //   <link rel="stylesheet" href="./css/globe.css">
 //
 // GlobeLaunch { world, atlas, dark, view, insets?, onDone }
-//   The launch: plain paper, the globe turning west for about six seconds (a touch or a key ends
+//   The launch: a ruled sphere, the globe turning west for about six seconds (a touch or a key ends
 //   it sooner), resting on what the flat World view shows at the globe's centre, opening out
 //   into the flat map in one motion, then a crossfade to the real map and `onDone()`.
 //   Put it inside the map's host (position: absolute; inset: 0), above the map and below the
@@ -48,6 +48,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from './i18n.js';
 import { paintPlaces } from './placeart.js';
+import { VERTEX, FRAGMENT } from './globe-shaders.js';
 import { contains } from './inlr.js';
 
 const html = htm.bind(h);
@@ -86,99 +87,6 @@ const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 export const curlProgress = (baseScale, scale) => clamp((baseScale - scale) / (baseScale * 0.5), 0, 1);
 
 // ---- the shared WebGL2 canvas --------------------------------------------------------------
-const VERTEX = `#version 300 es
-void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
-
-// `atlasUnfold` (which at open = 0 is `atlasGlobe`), plus the ground the globe stands on: the
-// paper, the sphere's soft shadow and the shadow on the desk below, turning to sea as it opens.
-const FRAGMENT = `#version 300 es
-precision highp float;
-uniform sampler2D map;
-uniform vec2 size; uniform float dpr;
-uniform vec2 center;      // latitude, longitude facing the viewer (radians)
-uniform vec2 scene;       // the map's size in its own units
-uniform vec3 sphere;      // centre and radius, CSS px
-uniform vec4 target;      // where the flat world sits on screen (one copy), CSS px
-uniform vec4 box;         // the outline the sphere eases into: the map's band across the window
-uniform float open, dark, preview, shown;
-uniform vec3 paper, ink;
-out vec4 colour;
-const float PI = 3.14159265;
-float rawY(float p){ float p2 = p * p, p4 = p2 * p2; return p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4))); }
-vec2 mapUV(float phi, float lon){
-  float s = 39300. / (2. * PI * 0.8707);
-  float p2 = phi * phi, p4 = p2 * p2;
-  float f = 0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4));
-  return vec2(19650. + s * lon * f, s * (rawY(PI * 0.5) - rawY(phi))) / scene;
-}
-void main(){
-  vec2 pos = vec2(gl_FragCoord.x, size.y * dpr - gl_FragCoord.y) / dpr;
-  float e = open;
-  float radius = max(sphere.z, 1.);
-  vec2 n = vec2((pos.x - sphere.x) / radius, -(pos.y - sphere.y) / radius);
-  float r = length(n);
-  // Off the sphere, read the picture at its edge, the way it will stretch out.
-  vec2 m = r < 0.999 ? n : n / max(r, 0.001) * 0.999;
-  float mr = min(r, 0.999);
-  float fwd = sqrt(max(0., 1. - mr * mr));
-  float sl = sin(center.x), cl = cos(center.x);
-  float phi = asin(clamp(m.y * cl + fwd * sl, -1., 1.));
-  float lon = center.y + atan(m.x, fwd * cl - m.y * sl);
-  lon = atan(sin(lon), cos(lon));
-  vec2 guv = mapUV(phi, lon);
-  // The flat map wraps round the Pacific: take the copy nearest to where the globe reads.
-  vec2 fuv = (pos - target.xy) / target.zw;
-  fuv.x += floor(guv.x - fuv.x + 0.5);
-  float beyond = smoothstep(0.98, 1.25, r);
-  vec2 uv = mix(guv, fuv, max(e, beyond));
-  // Mip level from the picture's own spacing, ignoring the jumps at the seam.
-  vec2 gx = dFdx(uv), gy = dFdy(uv);
-  gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
-  vec3 rgb = textureGrad(map, vec2(fract(uv.x), uv.y), gx, gy).rgb;
-
-  float look = (1. - e) * (1. - e);
-  // Light from the upper left, as on the flat map, fading as it flattens.
-  float lit = dot(vec3(m, fwd), normalize(vec3(-0.35, 0.5, 0.8)));
-  rgb *= mix(1., dark > 0.5 ? (0.94 + 0.08 * lit) : (0.92 + 0.09 * lit), look);
-  vec3 haze = dark > 0.5 ? vec3(0.10, 0.15, 0.16) : vec3(0.96, 0.94, 0.90);
-  rgb = mix(rgb, haze, (dark > 0.5 ? 0.22 : 0.14) * smoothstep(0.86, 1., mr) * look);
-  // A faint pencil graticule every 15 degrees, thinning out toward the limb.
-  float dpp = 57.2958 / radius;
-  float latL = abs(fract(phi * 57.2958 / 15. + 0.5) - 0.5) * 15.;
-  float lonL = abs(fract(lon * 57.2958 / 15. + 0.5) - 0.5) * 15. * cos(phi);
-  float line = 1. - smoothstep(0., dpp * 0.9, min(latL, lonL));
-  vec3 pencil = dark > 0.5 ? vec3(0.55, 0.65, 0.66) : vec3(0.36, 0.45, 0.46);
-  rgb = mix(rgb, pencil, mix(0.09, 0.13, preview) * line * (1. - smoothstep(0.75, 1., mr)) * look);
-  // A warm rim of light on the upper left, a cool shade on the lower right.
-  vec2 tw = m / max(mr, 0.001);
-  float rim = smoothstep(0.86, 1., mr) * look;
-  rgb += vec3(1., 0.92, 0.78) * (dark > 0.5 ? 0.16 : 0.09) * rim * clamp(dot(tw, normalize(vec2(-0.6, 0.8))), 0., 1.);
-  rgb = mix(rgb, rgb * vec3(0.80, 0.85, 0.87), 0.30 * rim * clamp(dot(tw, normalize(vec2(0.6, -0.8))), 0., 1.));
-
-  // The outline: the circle easing into the map's band (signed distances, CSS px).
-  float dC = length(pos - sphere.xy) - radius;
-  vec2 hb = box.zw * 0.5;
-  vec2 q = abs(pos - (box.xy + hb)) - hb;
-  float dB = length(max(q, 0.)) + min(max(q.x, q.y), 0.);
-  float d = mix(dC, dB, e);
-  float cov = clamp(0.5 - d * dpr, 0., 1.);
-  // The sphere's hairline edge (AtlasStyle.rule), gone as it opens.
-  float stroke = clamp((0.5 - abs(dC + 0.5)) * dpr + 0.5, 0., 1.) * look;
-  rgb = mix(rgb, ink, 0.12 * stroke);
-
-  // Around it, the paper the globe stood on turns into the map's sea.
-  vec3 sea = texture(map, vec2(0.002, 0.5)).rgb;
-  vec3 ground = mix(paper, sea, smoothstep(0.2, 1., e));
-  float side = radius * 2.;
-  float ds = length(pos - (sphere.xy + vec2(0., side * 0.025))) - radius;
-  float halo = (dark > 0.5 ? 0.5 : 0.16) * 0.55 * (1. - smoothstep(-side * 0.05, side * 0.05, ds));
-  vec2 el = (pos - (sphere.xy + vec2(0., side * 0.54))) / vec2(side * 0.35, side * 0.04);
-  float ed = (length(el) - 1.) * side * 0.04;
-  float desk = (dark > 0.5 ? 0.35 : 0.10) * (1. - smoothstep(-side * 0.035, side * 0.035, ed));
-  ground *= 1. - clamp(halo + desk, 0., 0.9) * look * shown;
-  colour = vec4(mix(ground, rgb, cov * shown), 1.);
-}`;
-
 let engine = null;
 function getEngine() {
   if (engine) return engine;
@@ -199,7 +107,11 @@ function getEngine() {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('globe program: ' + gl.getProgramInfoLog(prog));
     const u = {};
     for (const name of ['map', 'size', 'dpr', 'center', 'scene', 'sphere', 'target', 'box', 'open', 'dark', 'preview', 'shown', 'paper', 'ink']) u[name] = gl.getUniformLocation(prog, name);
-    engine = { canvas, gl, prog, u, vao: gl.createVertexArray(), texture: null, key: null, painting: null, size: [1, 1], dpr: 1, width: 0 };
+    // A complete sampler for the graticule while the map tiles are being painted.
+    const blank = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, blank);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    engine = { canvas, gl, blank, prog, u, vao: gl.createVertexArray(), texture: null, key: null, painting: null, size: [1, 1], dpr: 1, width: 0 };
     canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); engine.lost = true; engine.texture = null; engine.key = null; });
   } catch (err) {
     console.error(err);
@@ -289,6 +201,9 @@ export function prepareGlobe(world, visited, wanted, dark) {
         await nextFrame();
       }
       if (!ok) { gl.deleteTexture(tex); continue; }
+      // A preview frame may have changed the binding during the last yield.
+      if (e.painting !== job || e.lost) { gl.deleteTexture(tex); return; }
+      gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -314,12 +229,12 @@ const unit = (c) => c.map((v) => v / 255);
 
 /** One frame: the globe facing lat/lon, part way (`open`) to the flat world at `target`. */
 function draw({ lat, lon, sphere, target, open = 0, dark, preview = false, shown = 1 }) {
-  const e = engine; if (!e || e.failed || !e.texture) return;
+  const e = engine; if (!e || e.failed || e.lost) return;
   const gl = e.gl, u = e.u, [w, hh] = e.size;
   gl.viewport(0, 0, e.canvas.width, e.canvas.height);
   gl.useProgram(e.prog);
   gl.bindVertexArray(e.vao);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, e.texture);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, e.texture ?? e.blank);
   gl.uniform1i(u.map, 0);
   gl.uniform2f(u.size, w, hh); gl.uniform1f(u.dpr, e.dpr);
   gl.uniform2f(u.center, lat * Math.PI / 180, lon * Math.PI / 180);
@@ -329,18 +244,10 @@ function draw({ lat, lon, sphere, target, open = 0, dark, preview = false, shown
   gl.uniform4f(u.target, tg[0], tg[1], tg[2], tg[3]);
   // The flat map wraps sideways, so its band runs the window's full width.
   gl.uniform4f(u.box, -4, tg[1], w + 8, tg[3]);
-  gl.uniform1f(u.open, open); gl.uniform1f(u.dark, dark ? 1 : 0); gl.uniform1f(u.preview, preview ? 1 : 0); gl.uniform1f(u.shown, shown);
+  gl.uniform1f(u.open, open); gl.uniform1f(u.dark, dark ? 1 : 0); gl.uniform1f(u.preview, preview ? 1 : 0); gl.uniform1f(u.shown, e.texture ? shown : 0);
   gl.uniform3fv(u.paper, unit(dark ? PAPER.dark : PAPER.light));
   gl.uniform3fv(u.ink, unit(dark ? INK.dark : INK.light));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
-
-/** A plain paper frame (before the picture is ready). */
-function drawPaper(dark) {
-  const e = engine; if (!e || e.failed) return;
-  const gl = e.gl, p = unit(dark ? PAPER.dark : PAPER.light);
-  gl.viewport(0, 0, e.canvas.width, e.canvas.height);
-  gl.clearColor(p[0], p[1], p[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
 }
 
 // ---- layout ---------------------------------------------------------------------------------
@@ -413,7 +320,7 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
     e.scene = [world.frame[2], world.frame[3]];
     const now = () => performance.now() / 1000;
     const start = now();
-    // Measured when the picture is ready (the map may be made after this component, and settle).
+    // Measure again when the picture is ready, after the map camera settles.
     let area = null, target = null, facing = null, introFrom = 0, lat = 25, lon = 0;
     const measure = () => {
       area = globeArea(e.size, props.current.insets);
@@ -442,8 +349,10 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
       raf = 0;
       const tnow = now();
       const d = props.current.dark;
-      if (readyAt == null) { drawPaper(d); }
-      else {
+      if (readyAt == null) {
+        draw({ lat, lon, sphere: [area.cx, area.cy, area.radius], target, dark: d, preview: true, shown: 0 });
+        return; // Static until a resize or the texture arrives.
+      } else {
         const shown = smooth((tnow - readyAt) / FADE_IN);
         const sphere = [area.cx, area.cy, area.radius];
         if (unfoldAt == null) {
@@ -461,6 +370,9 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
       if (!finished) raf = requestAnimationFrame(frame);
     };
     held.onResize = () => { if (area) area = globeArea(e.size, props.current.insets); if (!raf && !finished) frame(); };
+    measure();
+    lon = wrapped(facing.lon + INTRO_DEG_PER_SECOND * INTRO_SECONDS);
+    frame();
     const [visited, wanted] = setsOf(atlas);
     prepareGlobe(world, visited, wanted, dark)
       .then(() => {
@@ -468,6 +380,7 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
         measure();
         introFrom = wrapped(facing.lon + INTRO_DEG_PER_SECOND * INTRO_SECONDS); lon = introFrom;
         readyAt = now(); introEpoch = readyAt;
+        raf = requestAnimationFrame(frame);
       })
       .catch((err) => { console.warn(err); stop(); });
     // A touch or a key ends the turn where it has got to.
@@ -480,9 +393,9 @@ export function GlobeLaunch({ world, atlas, dark, view, insets, onDone }) {
     document.addEventListener('visibilitychange', onHide);
     // Whatever happens to the globe's picture, the map takes over in the end.
     timers.push(setTimeout(finish, 16000));
-    raf = requestAnimationFrame(frame);
     window.__globeLaunch = { stop, get phase() { return finished ? 'handover' : unfoldAt != null ? 'unfold' : readyAt != null ? 'turn' : 'paper'; }, start };
     return () => {
+      finished = true;
       cancelAnimationFrame(raf); timers.forEach(clearTimeout);
       node.removeEventListener('pointerdown', interrupt); removeEventListener('keydown', interrupt);
       reduceMotion.removeEventListener('change', onMotion); document.removeEventListener('visibilitychange', onHide);
@@ -531,7 +444,7 @@ export function GlobeView({ world, atlas, dark, view, insets, active = true, onP
       if (hosts[hosts.length - 1]?.host !== node) return;
       const c = s.curl ?? s.hold;
       const visible = props.current.active || c != null;
-      if (!visible || !e.texture) { if (visible) drawPaper(props.current.dark); return; }
+      if (!visible) return;
       if (c != null) {
         const f = facing(), k = ease((1 - c) / 0.5);
         const lat = s.lat + (f.lat - s.lat) * k, lon = s.lon + wrapped(f.lon - s.lon) * k;

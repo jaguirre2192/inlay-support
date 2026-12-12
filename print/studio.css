@@ -4,3 +4,7 @@
 .credits{max-width:900px}.credits h1{font:400 52px/1.08 Italiana,serif;margin:18px 0 28px}.credits h2{margin-top:40px}.credits p{max-width:70ch}.initial-restore input[type=file]{max-width:100%;margin:0 0 18px;font-size:13px}
 
 input[type=file]{display:block;width:100%;min-height:48px;line-height:1.5}input[type=file]::file-selector-button{min-height:44px;border:1px solid var(--ink);border-radius:2px;background:var(--field);color:var(--ink);padding:10px 14px;margin-right:12px;font:inherit;cursor:pointer}input[type=file]::file-selector-button:hover{background:var(--selected)}
+
+html[data-sample] #import-panel,html[data-sample] #clear-draft{display:none}
+#sample-feedback{display:block}
+#sample-toggle{margin-top:4px}

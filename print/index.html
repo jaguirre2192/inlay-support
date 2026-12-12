@@ -8,10 +8,10 @@
 <script type="module" src="./studio.js"></script>
 </head><body>
 <a class="skip" href="#editor">Skip to the editor</a>
-<header class="site-header"><a class="back" href="/" aria-label="Back to Inlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg><span>Inlay home</span></a><a class="wordmark" href="/">INLAY</a><button class="text-button" id="clear-draft" disabled>Clear draft</button></header>
+<header class="site-header"><a class="back" href="/" aria-label="Back to Inlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg><span>Inlay home</span></a><a class="wordmark" href="/">INLAY</a><button class="text-button" id="clear-draft" disabled>Clear draft</button><a class="text-button" id="exit-sample" href="./" hidden>Exit sample</a></header>
 <main>
 <section class="import-panel" aria-labelledby="import-heading" id="import-panel">
-<div><h1 id="import-heading">Bring your world.</h1><p>In Inlay, open Your atlas → Framed print, or make a gift from a friend’s atlas.</p><p class="small">Already have a print link? Paste it below. Your places are read on this device.</p></div>
+<div><h1 id="import-heading">Bring your world.</h1><p>In Inlay, open Your atlas → Framed print, or make a gift from a friend’s atlas.</p><p class="small">Your print link opens on this device. No link yet? Try a sample and write your own dedication.</p><a class="button secondary" href="?sample=1">Try a sample atlas</a></div>
 <form id="import-form" novalidate><label for="print-link">Print link from Inlay</label><textarea id="print-link" rows="2" spellcheck="false" autocomplete="off" placeholder="Paste your Inlay print link"></textarea><button class="button primary" type="submit" id="import-submit">Open this atlas</button><details class="initial-restore"><summary>Open a saved design <svg class="disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path class="disclosure-vertical" d="M12 5v14"/></svg></summary><label for="initial-design-file">Your Inlay design file</label><input type="file" id="initial-design-file" accept="application/json,.json"></details></form>
 </section>
 <div class="notice" id="import-status" role="status" aria-live="polite">Opening the print studio…</div>
@@ -27,6 +27,12 @@
 <section id="editor" class="editor" aria-labelledby="edition-title">
 <h2 id="edition-title">Your World</h2><p class="intro" id="edition-description">Your places, illustrated. A personal atlas with a flag for every destination.</p>
 <div id="atlas-summary" class="atlas-summary"></div>
+<div id="sample-places" class="field" hidden>
+<label for="sample-place">Edit the sample map</label>
+<select id="sample-place"></select>
+<button type="button" class="text-button" id="sample-toggle">Add to map</button>
+<span class="small" id="sample-feedback" role="status"></span>
+</div>
 <fieldset><legend>Edition</legend><div class="choices edition-choices"><label><input type="radio" name="edition" value="world" checked><span>Your World</span></label><label><input type="radio" name="edition" value="country"><span>Country</span></label><label><input type="radio" name="edition" value="memory"><span>Memory</span></label></div></fieldset>
 <div id="country-field" class="field" hidden><label for="country">Choose the place</label><select id="country"></select></div>
 <div id="name-fields" class="name-fields"></div>
@@ -39,8 +45,8 @@
 <div class="notice error" id="export-error" role="alert" hidden></div>
 <p class="storage-note" id="storage-note" role="status">Your draft stays in this browser.</p><button class="text-button" id="retry-save" hidden>Retry saving the draft</button>
 <details class="more-atlas"><summary>Add or replace an atlas <svg class="disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path class="disclosure-vertical" d="M12 5v14"/></svg></summary><p class="small">Bring another person’s print link to make Our World. Friends, family, partners, travel companions: any two people.</p><button class="text-button" id="copy-atlas-link" hidden>Copy the app’s original atlas link</button><p class="small" id="copy-atlas-status" role="status" aria-live="polite"></p><div id="copy-atlas-fallback" hidden><label for="original-atlas-link">Select and copy this atlas link</label><textarea id="original-atlas-link" rows="3" readonly></textarea></div><p class="small">For a gift combining two friends: copy the first atlas link here, open the other friend’s print from Inlay, then paste the first link below. Copied links include the app’s names and places, without photographs or proof edits.</p><label for="second-link">Another Inlay print link</label><textarea id="second-link" rows="2" autocomplete="off" spellcheck="false"></textarea><div class="inline-actions"><button class="button secondary" id="add-atlas">Add a second person</button><button class="text-button" id="replace-atlas">Replace this atlas</button></div><button class="text-button" id="remove-second" hidden>Use the first person’s atlas only</button></details>
-<details><summary>Restore a saved design <svg class="disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path class="disclosure-vertical" d="M12 5v14"/></svg></summary><p class="small">Open a design file you saved here. This replaces the current draft only after the file has been checked.</p><label class="file-label" for="design-file">Choose your Inlay design file</label><input type="file" id="design-file" accept="application/json,.json"></details>
-<p class="privacy-note">Names and visited countries and territories come from Inlay. Trip dates, trips, plans and photos are never imported. “Both visited” shows overlap, not trips taken together. <a href="/privacy/">Privacy</a></p>
+<details id="restore-design"><summary>Restore a saved design <svg class="disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path class="disclosure-vertical" d="M12 5v14"/></svg></summary><p class="small">Open a design file you saved here. This replaces the current draft only after the file has been checked.</p><label class="file-label" for="design-file">Choose your Inlay design file</label><input type="file" id="design-file" accept="application/json,.json"></details>
+<p class="privacy-note" id="atlas-privacy">Names and visited countries and territories come from Inlay. Trip dates, trips, plans and photos are never imported. “Both visited” shows overlap, not trips taken together. <a href="/privacy/">Privacy</a></p>
 </section></div>
 <noscript><div class="notice error">Enable JavaScript to read your atlas locally and prepare your proof. Your atlas link is kept in the address after the # and is not sent to this website.</div></noscript>
 </main><footer><a class="wordmark" href="/">INLAY</a><p>Every place, a part of you.</p><nav aria-label="Footer"><a href="/support/">Support</a><a href="/privacy/">Privacy</a><a href="./credits.html">Artwork &amp; credits</a></nav></footer>

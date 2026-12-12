@@ -64,3 +64,9 @@ The launch review packet binds the six-route 320/390/768/1440 responsive matrix,
 The gallery and studio self-host Italiana, Instrument Serif regular/italic and Instrument Sans under their included SIL Open Font Licenses: [Italiana](print/assets/fonts/Italiana-OFL.txt), [Instrument Serif](print/assets/fonts/InstrumentSerif-OFL.txt) and [Instrument Sans](print/assets/fonts/InstrumentSans-OFL.txt).
 
 The preserved support/invitation identity uses self-hosted Newsreader under the [SIL Open Font License](assets/fonts/OFL-Newsreader.txt). Its source is the [Google Fonts Newsreader family](https://github.com/google/fonts/tree/main/ofl/newsreader). [friend/card.provenance.json](friend/card.provenance.json) records the approved preview-icon source and rendering recipe.
+
+### Gallery entrance and sample proof
+
+The opening uses the approved Your World print as its globe texture. Regenerate the poster, short silent film and store QR codes with `python3 tools/render-opening.py` from the root. See the script for dependencies. The gallery loads the video only when visible and skips it for reduced motion or data saving. The print studio example at `/print/?sample=1` keeps edits in memory and leaves saved designs alone.
+
+For the gallery regression test, serve this folder on 127.0.0.1 port 63054 with `python3 -m http.server 63054 --bind 127.0.0.1`. Run `node tools/test-gallery.mjs` with Playwright and WebKit installed. As in the print tests, INLAY_PLAYWRIGHT_MODULE can point to an external Playwright installation. The test uses an isolated browser context and a synthetic atlas.

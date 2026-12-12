@@ -1,6 +1,8 @@
 import {validateSnapshot,extractCode,totals,countLabel,PrintError,validDisplayName} from './snapshot.js';
 import {readDraft,saveDraft,withLimit} from './storage.js';
 import {renderProof} from './renderer.js';
+import {sampleAtlas,editSamplePlaces} from './sample.js';
+const sample=document.documentElement.dataset.sample==='true';
 const $=id=>document.getElementById(id);
 const DEFAULT={edition:'world',country:'',names:[],dedication:'',occasionDate:'',frame:'oak',photos:[null,null,null]};
 let saveVersion=0,shareCode='',copyGeneration=0;
@@ -66,6 +68,7 @@ function refreshSummary(){
 }
 function refreshEdition(){
  const edition=state.config.edition,shared=state.snapshot.people.length===2;
+ $('sample-places').hidden=!sample||edition!=='world';
  document.body.dataset.edition=edition;$('country-field').hidden=edition==='world';$('photo-editor').hidden=edition!=='memory';
  $('edition-title').textContent=edition==='world'?(shared?'Our World':'Your World'):edition==='country'?'Country':'Memory';
  $('edition-description').textContent=edition==='world'?(shared?'Two people. One illustrated world. Your individual counts, every shared place, and the world your atlases make.':'Your places, illustrated. A personal atlas with a flag for every destination.'):edition==='country'?'One place, its own art. Choose a country or territory from the atlas.':'The place, and your part in it. Your own photographs, kept beside the illustrated map.';
@@ -95,9 +98,9 @@ async function addPhoto(n,file){
  finally{if(url)URL.revokeObjectURL(url);}
 }
 function changed(){setStatus('export-status','');$('export-error').hidden=true;scheduleSave();scheduleRender();}
-function scheduleSave(){saveVersion++;$('storage-note').textContent='Saving the draft on this device…';$('retry-save').hidden=true;clearTimeout(saveTimer);saveTimer=setTimeout(store,450);}
+function scheduleSave(){if(sample)return;saveVersion++;$('storage-note').textContent='Saving the draft on this device…';$('retry-save').hidden=true;clearTimeout(saveTimer);saveTimer=setTimeout(store,450);}
 async function store(){
- if(!state)return;const current=state,version=saveVersion;
+ if(sample||!state)return;const current=state,version=saveVersion;
  try{current.savedAt=new Date().toISOString();await saveDraft(structuredClone(current));if(state===current&&saveVersion===version){$('storage-note').textContent='Draft saved on this device. Clear it whenever you like.';$('retry-save').hidden=true;}}
  catch{if(state===current&&saveVersion===version){$('storage-note').textContent='This browser could not save the draft. You can keep editing and download your proof or save the design file.';$('retry-save').hidden=false;}}
 }
@@ -127,7 +130,7 @@ $('country').addEventListener('change',()=>{state.config.country=$('country').va
 $('retry-render').addEventListener('click',()=>scheduleRender());$('retry-save').addEventListener('click',store);
 $('download-proof').addEventListener('click',async()=>{
  $('download-proof').disabled=true;$('export-error').hidden=true;setStatus('export-status','Preparing the proof image…');
- try{const blob=await withLimit(new Promise((resolve,reject)=>$('proof').toBlob(b=>b?resolve(b):reject(Error('The proof image could not be prepared. Try again.')),'image/png')),10000,'The proof image did not finish. Try downloading it again.');download(blob,'Inlay-'+$('edition-title').textContent.replaceAll(' ','-')+'-proof.png');setStatus('export-status','Proof image prepared. Save or share it from your browser. No order has been placed.');}
+ try{const blob=await withLimit(new Promise((resolve,reject)=>$('proof').toBlob(b=>b?resolve(b):reject(Error('The proof image could not be prepared. Try again.')),'image/png')),10000,'The proof image did not finish. Try downloading it again.');download(blob,(sample?'Inlay-sample-':'Inlay-')+$('edition-title').textContent.replaceAll(' ','-')+'-proof.png');setStatus('export-status','Proof image prepared. Save or share it from your browser. No order has been placed.');}
  catch(e){setStatus('export-status','');setStatus('export-error',message(e));}
  finally{$('download-proof').disabled=false;}
 });
@@ -144,12 +147,41 @@ async function restoreDesign(event){
 $('choose-design').addEventListener('click',()=>{const input=state?$('design-file'):$('initial-design-file');input.closest('details').open=true;input.click();});
 $('design-file').addEventListener('change',restoreDesign);$('initial-design-file').addEventListener('change',restoreDesign);
 $('clear-draft').addEventListener('click',async()=>{
+ if(sample)return;
  if(!state&&undo){state=undo;undo=null;$('clear-draft').textContent='Clear draft';showEditor();$('import-panel').hidden=true;changed();setStatus('import-status','Draft restored.');return;}
  if(!state)return;undo=state;state=null;shareCode='';copyGeneration++;saveVersion++;decodeTicket++;$('import-submit').disabled=false;$('add-atlas').disabled=false;$('replace-atlas').disabled=false;$('save-design').disabled=false;photoJobs.forEach((_,n)=>photoJobs[n]++);renderController?.abort();clearTimeout(renderTimer);clearTimeout(saveTimer);$('studio-grid').hidden=true;$('import-panel').hidden=false;$('import-error').hidden=true;$('clear-draft').textContent='Undo clear';setStatus('import-status','Draft cleared from this page. Undo restores it until you leave.');try{await saveDraft(null);}catch{setStatus('import-status','Draft cleared from this page, but browser storage did not respond. Retry clearing it before leaving.');state=undo;undo=null;$('clear-draft').textContent='Clear draft';showEditor();}
 });
 document.querySelector('.proof-scroll').addEventListener('keydown',event=>{const el=event.currentTarget;let left;if(event.key==='ArrowRight')left=el.scrollLeft+120;else if(event.key==='ArrowLeft')left=el.scrollLeft-120;else if(event.key==='Home')left=0;else if(event.key==='End')left=el.scrollWidth;else return;event.preventDefault();el.scrollTo({left,behavior:'instant'});});
-window.addEventListener('hashchange',()=>{const code=location.hash.slice(1);if(!code)return;history.replaceState(null,'',location.pathname+location.search);importValue(code);});
+window.addEventListener('hashchange',()=>{const code=location.hash.slice(1);if(!code||code==='editor')return;if(sample){location.replace('./#'+code);return;}history.replaceState(null,'',location.pathname+location.search);importValue(code);});
+async function startSample(){
+ document.title='Inlay · Sample atlas';
+ $('import-panel').hidden=true;
+ $('clear-draft').hidden=true;
+ $('exit-sample').hidden=false;
+ $('save-design').hidden=true;
+ $('restore-design').hidden=true;
+ document.querySelector('.more-atlas').hidden=true;
+ $('atlas-privacy').hidden=true;
+ document.querySelector('.preview-note').textContent='Sample atlas';
+ $('storage-note').textContent='Sample edits and photos stay on this page. Download your proof before leaving.';
+ $('download-proof').textContent='Download sample proof';
+ setStatus('import-status','Opening the sample atlas…');
+ try{await ensureCatalog();}
+ catch(e){
+   setStatus('import-status',message(e)+' ');
+   const retry=document.createElement('a');
+   retry.href='?sample=1';retry.textContent='Reload the sample';
+   $('import-status').append(retry);
+   return;
+ }
+ state=sampleAtlas(DEFAULT);
+ showEditor();
+ editSamplePlaces(state,catalog,()=>{refreshSummary();changed();});
+ setStatus('import-status','Sample atlas · Change the places, name or dedication. Edits disappear when you leave.');
+ scheduleRender();
+}
 async function start(){
+ if(sample)return startSample();
  const incoming=window.inlayIncomingPrint;delete window.inlayIncomingPrint;
  if(incoming){lastCode=incoming;setStatus('import-status','Reading your atlas…');}
  try{await catalogPromise;}catch(e){catalogPromise=null;if(incoming){$('import-error-message').textContent=message(e);$('import-error').hidden=false;}setStatus('import-status',incoming?'':message(e));return;}
@@ -157,7 +189,7 @@ async function start(){
  catch{$('storage-note').textContent='Browser storage is unavailable. You can still open an atlas and download a proof.';}
  if(incoming){await importValue(incoming);return;}
  if(state){showEditor();$('import-panel').hidden=true;setStatus('import-status','Your saved draft is here.');scheduleRender();return;}
- setStatus('import-status','No atlas is open yet. Paste a print link from Inlay to begin.');
+ setStatus('import-status','No atlas is open yet. Open a print link, a saved design or a sample atlas.');
 }
 start().catch(e=>setStatus('import-status',message(e)));
 
